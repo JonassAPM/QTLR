@@ -49,7 +49,11 @@ const dom = {
   sliderMusicVolume: document.getElementById('slider-music-volume'),
   valSfxVolume: document.getElementById('val-sfx-volume'),
   valMusicVolume: document.getElementById('val-music-volume'),
+  btnShare: document.getElementById('btn-share'),
   btnClearCache: document.getElementById('btn-clear-cache'),
+  btnFullscreen: document.getElementById('btn-fullscreen'),
+  iconFsEnter: document.getElementById('icon-fs-enter'),
+  iconFsExit: document.getElementById('icon-fs-exit'),
   toastContainer: document.getElementById('toast-container'),
 
   // Vistas
@@ -1877,6 +1881,113 @@ function bindEvents() {
     }
   });
 
+  // Compartir juego o sala (link + código si está dentro de una sala multijugador)
+  dom.btnShare?.addEventListener('click', async () => {
+    AudioFX.playClick();
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const inMultiplayerRoom = Boolean(state.roomId && !state.roomData?.isLocal);
+
+    if (inMultiplayerRoom) {
+      const roomUrl = `${baseUrl}?room=${encodeURIComponent(state.roomId)}`;
+      const copyPayload = `Únete a mi mesa en ¿Quién tiene la razón?\nCódigo: ${state.roomId}\n${roomUrl}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: '¿Quién tiene la razón?',
+            text: `Únete a mi mesa · Código: ${state.roomId}`,
+            url: roomUrl
+          });
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      navigator.clipboard?.writeText(copyPayload).then(
+        () => showToast(`Link y código ${state.roomId} copiados`, 'success'),
+        () => showToast('No se pudo copiar al portapapeles', 'error')
+      );
+      return;
+    }
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: '¿Quién tiene la razón?',
+          text: '3 personajes entran a un bar, pero una pregunta los juntará y cambiará el rumbo de la noche.',
+          url: baseUrl
+        });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    navigator.clipboard?.writeText(baseUrl).then(
+      () => showToast('Enlace del juego copiado', 'success'),
+      () => showToast('No se pudo copiar al portapapeles', 'error')
+    );
+  });
+
+  // Pantalla completa (oculto en móvil si ya está instalada como app PWA)
+  const isStandalonePwa =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.matchMedia?.('(display-mode: fullscreen)').matches ||
+    window.navigator.standalone === true;
+  const isMobileDevice =
+    window.matchMedia?.('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const rootEl = document.documentElement;
+  const canFullscreen = Boolean(
+    rootEl.requestFullscreen || rootEl.webkitRequestFullscreen
+  );
+
+  if (!canFullscreen || (isMobileDevice && isStandalonePwa)) {
+    dom.btnFullscreen?.classList.add('hidden');
+  } else {
+    const syncFullscreenIcon = () => {
+      const isFs = Boolean(
+        document.fullscreenElement || document.webkitFullscreenElement
+      );
+      dom.iconFsEnter?.classList.toggle('hidden', isFs);
+      dom.iconFsExit?.classList.toggle('hidden', !isFs);
+      if (dom.btnFullscreen) {
+        dom.btnFullscreen.title = isFs
+          ? 'Salir de pantalla completa'
+          : 'Pantalla completa';
+        dom.btnFullscreen.setAttribute(
+          'aria-label',
+          isFs ? 'Salir de pantalla completa' : 'Pantalla completa'
+        );
+      }
+    };
+
+    dom.btnFullscreen?.addEventListener('click', async () => {
+      AudioFX.playClick();
+      const isFs = Boolean(
+        document.fullscreenElement || document.webkitFullscreenElement
+      );
+      try {
+        if (!isFs) {
+          if (rootEl.requestFullscreen) {
+            await rootEl.requestFullscreen();
+          } else if (rootEl.webkitRequestFullscreen) {
+            rootEl.webkitRequestFullscreen();
+          }
+        } else if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      } catch {
+        showToast('Tu navegador bloqueó la pantalla completa.', 'info');
+      }
+      syncFullscreenIcon();
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenIcon);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenIcon);
+    syncFullscreenIcon();
+  }
+
   // Evitar recarga accidental por deslizamiento (pull-to-refresh) en móvil y confirmación al salir de sala
   let touchStartY = 0;
   document.addEventListener(
@@ -1980,6 +2091,14 @@ async function bootstrap() {
 
   autoClearCacheOnOpen();
   bindEvents();
+
+  const roomParam = new URLSearchParams(window.location.search).get('room');
+  if (roomParam && dom.inputCode) {
+    const cleanCode = roomParam.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (cleanCode.length === 6) {
+      dom.inputCode.value = cleanCode;
+    }
+  }
   try {
     await initAuth();
     hideBanner();

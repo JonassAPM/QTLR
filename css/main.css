@@ -518,22 +518,24 @@ body {
 }
 
 .lobby-tabs-bar {
-  display: flex;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
   gap: 0.25rem;
-  padding-left: 0.65rem;
 }
 
 .lobby-tab {
+  width: 100%;
+  text-align: center;
   appearance: none;
   border: 1px solid transparent;
   border-bottom: none;
   background: rgba(255, 255, 255, 0.03);
   color: var(--text-muted);
   font-family: var(--font-sans);
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   font-weight: 600;
-  padding: 0.58rem 1.15rem;
+  padding: 0.62rem 1rem;
   border-radius: 12px 12px 0 0;
   cursor: pointer;
   position: relative;
@@ -551,13 +553,15 @@ body {
   border-color: var(--border-subtle);
   border-top: 2px solid var(--accent-red);
   margin-bottom: -1px;
-  padding-bottom: calc(0.58rem + 1px);
+  padding-bottom: calc(0.62rem + 1px);
   z-index: 2;
 }
 
 .lobby-tabbed-card {
   position: relative;
   z-index: 1;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .lobby-tab-panel {
