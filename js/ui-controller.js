@@ -187,8 +187,36 @@ function showToast(message, type = 'info') {
   toast.textContent = message;
   dom.toastContainer.appendChild(toast);
   setTimeout(() => {
+    toast.classList.add('is-leaving');
+  }, 3150);
+  setTimeout(() => {
     toast.remove();
-  }, 3400);
+  }, 3380);
+}
+
+const modalCloseTimers = new WeakMap();
+
+function showModal(el) {
+  if (!el) return;
+  const prevTimer = modalCloseTimers.get(el);
+  if (prevTimer) {
+    clearTimeout(prevTimer);
+    modalCloseTimers.delete(el);
+  }
+  el.classList.remove('is-closing', 'hidden');
+}
+
+function hideModal(el) {
+  if (!el || el.classList.contains('hidden') || el.classList.contains('is-closing')) {
+    return;
+  }
+  el.classList.add('is-closing');
+  const timer = setTimeout(() => {
+    el.classList.add('hidden');
+    el.classList.remove('is-closing');
+    modalCloseTimers.delete(el);
+  }, 180);
+  modalCloseTimers.set(el, timer);
 }
 
 function showBanner(message, isError = false) {
@@ -201,10 +229,38 @@ function hideBanner() {
   dom.banner.classList.add('hidden');
 }
 
+let viewSwitchTimer = null;
+
 function switchView(targetKey) {
+  const targetEl = dom.views[targetKey];
+  if (!targetEl) return;
+
+  const currentEntry = Object.entries(dom.views).find(([, el]) =>
+    el.classList.contains('active')
+  );
+  if (currentEntry && currentEntry[0] === targetKey) return;
+
+  if (viewSwitchTimer) {
+    clearTimeout(viewSwitchTimer);
+    viewSwitchTimer = null;
+  }
+
   Object.entries(dom.views).forEach(([key, el]) => {
-    el.classList.toggle('active', key === targetKey);
+    if (key !== targetKey) el.classList.remove('is-leaving');
   });
+
+  if (currentEntry) {
+    const [, prevEl] = currentEntry;
+    prevEl.classList.remove('active');
+    prevEl.classList.add('is-leaving');
+    viewSwitchTimer = setTimeout(() => {
+      prevEl.classList.remove('is-leaving');
+      targetEl.classList.add('active');
+      viewSwitchTimer = null;
+    }, 170);
+  } else {
+    targetEl.classList.add('active');
+  }
 }
 
 function celebrateBurst(count = 42) {
@@ -808,11 +864,11 @@ function renderActionPanel(room) {
   const isSpectator = isLocal ? false : Boolean(room.spectators?.[myUid]);
 
   if (room.phase !== 'voting' && room.phase !== 'verdict') {
-    dom.modalAction.classList.add('hidden');
+    hideModal(dom.modalAction);
     return;
   }
 
-  dom.modalAction.classList.remove('hidden');
+  showModal(dom.modalAction);
 
   if (room.phase === 'voting' && isLocal) {
     const order = room.playerOrder || [];
@@ -1103,7 +1159,7 @@ function renderAccusationOverlay(room) {
   }
 
   if (!acc?.active) {
-    dom.modalAccusation.classList.add('hidden');
+    hideModal(dom.modalAccusation);
     state.lastAccusationId = null;
     return;
   }
@@ -1111,12 +1167,12 @@ function renderAccusationOverlay(room) {
   // Alarma al abrirse por primera vez
   if (state.lastAccusationId !== acc.id) {
     state.lastAccusationId = acc.id;
-    dom.modalAccusePick.classList.add('hidden');
+    hideModal(dom.modalAccusePick);
     AudioFX.playError();
     if (navigator.vibrate) navigator.vibrate([80, 60, 120]);
   }
 
-  dom.modalAccusation.classList.remove('hidden');
+  showModal(dom.modalAccusation);
 
   const accuserName = room.players?.[acc.accuserUid]?.name || 'Jugador';
   const targetName = room.players?.[acc.targetUid]?.name || 'Jugador';
@@ -1296,7 +1352,7 @@ function renderDeckModalList() {
     editBtn.addEventListener('click', () => {
       state.editingCardId = card.id;
       dom.inputEditCardText.value = card.text;
-      dom.modalEditCard.classList.remove('hidden');
+      showModal(dom.modalEditCard);
     });
 
     const delBtn = document.createElement('button');
@@ -1399,12 +1455,12 @@ function exitToLobby(notice = null) {
   state.lastScores = {};
   state.localActivePlayerUid = 'local_p1';
   dom.btnRoomPill.classList.add('hidden');
-  dom.modalAction.classList.add('hidden');
-  dom.modalDeck.classList.add('hidden');
-  dom.modalEditCard.classList.add('hidden');
-  dom.modalAccusation.classList.add('hidden');
-  dom.modalAccusePick.classList.add('hidden');
-  dom.modalConfirm?.classList.add('hidden');
+  hideModal(dom.modalAction);
+  hideModal(dom.modalDeck);
+  hideModal(dom.modalEditCard);
+  hideModal(dom.modalAccusation);
+  hideModal(dom.modalAccusePick);
+  hideModal(dom.modalConfirm);
   syncTopbarRoomState();
   switchView('lobby');
   if (notice) showToast(notice, 'info');
@@ -1471,14 +1527,14 @@ function bindEvents() {
   let confirmAction = null;
   const closeConfirmModal = () => {
     confirmAction = null;
-    dom.modalConfirm?.classList.add('hidden');
+    hideModal(dom.modalConfirm);
   };
   const openConfirmModal = ({ title, message, confirmText = 'Confirmar', onConfirm }) => {
     if (dom.confirmTitle) dom.confirmTitle.textContent = title;
     if (dom.confirmMessage) dom.confirmMessage.textContent = message;
     if (dom.btnConfirmOk) dom.btnConfirmOk.textContent = confirmText;
     confirmAction = onConfirm;
-    dom.modalConfirm?.classList.remove('hidden');
+    showModal(dom.modalConfirm);
   };
 
   dom.btnCloseConfirm?.addEventListener('click', () => {
@@ -1719,6 +1775,7 @@ function bindEvents() {
   });
 
   // Pestañas Multijugador / Local en el Lobby con animación suave de despliegue
+  let tabHeightTimer = null;
   const switchLobbyTab = (mode) => {
     if (state.lobbyMode === mode) return;
     AudioFX.playClick();
@@ -1726,7 +1783,15 @@ function bindEvents() {
     const isLocal = mode === 'local';
 
     const card = dom.lobbyTabbedCard;
-    const startHeight = card ? card.offsetHeight : 0;
+    if (tabHeightTimer) {
+      clearTimeout(tabHeightTimer);
+      tabHeightTimer = null;
+    }
+
+    const startHeight = card ? card.getBoundingClientRect().height : 0;
+    if (card) {
+      card.style.transition = 'none';
+    }
 
     dom.tabModeMultiplayer?.classList.toggle('active', !isLocal);
     dom.tabModeLocal?.classList.toggle('active', isLocal);
@@ -1739,21 +1804,29 @@ function bindEvents() {
     }
 
     if (card && startHeight > 0) {
+      card.style.height = 'auto';
+      const endHeight = card.getBoundingClientRect().height;
       card.style.height = `${startHeight}px`;
       void card.offsetHeight;
-      card.style.height = 'auto';
-      const endHeight = card.offsetHeight;
-      card.style.height = `${startHeight}px`;
-      requestAnimationFrame(() => {
-        card.style.height = `${endHeight}px`;
-      });
+      card.style.transition = '';
+      card.style.height = `${endHeight}px`;
+
+      const cleanup = () => {
+        card.style.height = '';
+        tabHeightTimer = null;
+      };
       const onDone = (e) => {
-        if (e.propertyName === 'height') {
-          card.style.height = '';
+        if (e.target === card && e.propertyName === 'height') {
           card.removeEventListener('transitionend', onDone);
+          if (tabHeightTimer) clearTimeout(tabHeightTimer);
+          cleanup();
         }
       };
       card.addEventListener('transitionend', onDone);
+      tabHeightTimer = setTimeout(() => {
+        card.removeEventListener('transitionend', onDone);
+        cleanup();
+      }, 420);
     }
   };
   dom.tabModeMultiplayer?.addEventListener('click', () => switchLobbyTab('multiplayer'));
@@ -1820,14 +1893,14 @@ function bindEvents() {
   const openDeckModal = () => {
     AudioFX.playClick();
     renderDeckModalList();
-    dom.modalDeck.classList.remove('hidden');
+    showModal(dom.modalDeck);
   };
 
   dom.btnOpenDeckWaiting.addEventListener('click', openDeckModal);
   dom.btnOpenDeckGame.addEventListener('click', openDeckModal);
   dom.btnOpenDeckLocal?.addEventListener('click', openDeckModal);
   dom.btnCloseDeckModal.addEventListener('click', () => {
-    dom.modalDeck.classList.add('hidden');
+    hideModal(dom.modalDeck);
   });
 
   dom.btnAddCard.addEventListener('click', async () => {
@@ -1876,7 +1949,7 @@ function bindEvents() {
   });
 
   dom.btnCloseEditModal.addEventListener('click', () => {
-    dom.modalEditCard.classList.add('hidden');
+    hideModal(dom.modalEditCard);
   });
 
   dom.btnSaveEditCard.addEventListener('click', async () => {
@@ -1892,7 +1965,7 @@ function bindEvents() {
           dom.inputEditCardText.value
         );
       }
-      dom.modalEditCard.classList.add('hidden');
+      hideModal(dom.modalEditCard);
       showToast('Carta actualizada', 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -1902,15 +1975,15 @@ function bindEvents() {
   // Reglas (icono en barra superior)
   dom.btnOpenRules?.addEventListener('click', () => {
     AudioFX.playClick();
-    dom.modalRules.classList.remove('hidden');
+    showModal(dom.modalRules);
   });
   dom.btnCloseRulesModal?.addEventListener('click', () => {
     AudioFX.playClick();
-    dom.modalRules.classList.add('hidden');
+    hideModal(dom.modalRules);
   });
   dom.modalRules?.addEventListener('click', (e) => {
     if (e.target === dom.modalRules) {
-      dom.modalRules.classList.add('hidden');
+      hideModal(dom.modalRules);
     }
   });
 
@@ -1959,7 +2032,7 @@ function bindEvents() {
           btn.addEventListener('click', () => {
             try {
               AudioFX.playError();
-              dom.modalAccusePick.classList.add('hidden');
+              hideModal(dom.modalAccusePick);
               LocalEngine.startAccusation(selectedAccuser, targetUid);
             } catch (err) {
               showToast(err.message, 'error');
@@ -1972,7 +2045,7 @@ function bindEvents() {
       };
 
       renderLocalAccusePick();
-      dom.modalAccusePick.classList.remove('hidden');
+      showModal(dom.modalAccusePick);
       return;
     }
 
@@ -1997,7 +2070,7 @@ function bindEvents() {
       btn.addEventListener('click', async () => {
         try {
           AudioFX.playError();
-          dom.modalAccusePick.classList.add('hidden');
+          hideModal(dom.modalAccusePick);
           await GameEngine.startAccusation(state.roomId, targetUid);
         } catch (err) {
           showToast(err.message, 'error');
@@ -2007,16 +2080,16 @@ function bindEvents() {
     });
 
     dom.accusePickList.replaceChildren(...buttons);
-    dom.modalAccusePick.classList.remove('hidden');
+    showModal(dom.modalAccusePick);
   });
 
   dom.btnCloseAccusePick?.addEventListener('click', () => {
     AudioFX.playClick();
-    dom.modalAccusePick.classList.add('hidden');
+    hideModal(dom.modalAccusePick);
   });
   dom.modalAccusePick?.addEventListener('click', (e) => {
     if (e.target === dom.modalAccusePick) {
-      dom.modalAccusePick.classList.add('hidden');
+      hideModal(dom.modalAccusePick);
     }
   });
 

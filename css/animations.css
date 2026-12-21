@@ -7,16 +7,33 @@
 @keyframes viewFadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(10px) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes viewFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.99);
   }
 }
 
 .view.active {
-  animation: viewFadeIn 0.35s var(--ease-smooth) forwards;
+  animation: viewFadeIn 0.34s var(--ease-smooth) forwards;
+}
+
+.view.is-leaving {
+  display: block;
+  animation: viewFadeOut 0.18s var(--ease-smooth) forwards;
+  pointer-events: none;
 }
 
 /* Volteo 3D de Carta de Personaje */
@@ -417,16 +434,16 @@
 @keyframes panelReveal {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .lobby-tab-panel:not(.hidden) {
-  animation: panelReveal 0.34s var(--ease-smooth) both;
+  animation: panelReveal 0.3s var(--ease-smooth) 0.06s both;
 }
 
 /* Lobby vivo: entrada escalonada */
@@ -457,12 +474,99 @@
   }
 }
 
+@keyframes modalFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalPanelOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+
 .modal-backdrop:not(.hidden) {
   animation: modalFadeIn 0.22s var(--ease-smooth) both;
 }
 
 .modal-backdrop:not(.hidden) .modal-panel {
-  animation: modalPanelPop 0.34s var(--ease-spring) both;
+  animation: modalPanelPop 0.32s var(--ease-spring) both;
+}
+
+.modal-backdrop.is-closing {
+  animation: modalFadeOut 0.18s var(--ease-smooth) forwards;
+  pointer-events: none;
+}
+
+.modal-backdrop.is-closing .modal-panel {
+  animation: modalPanelOut 0.18s var(--ease-smooth) forwards;
+}
+
+/* Popover de mezclador de audio */
+.audio-mixer-popover:not(.hidden) {
+  animation: menuDropIn 0.22s var(--ease-spring) both;
+}
+
+/* Toasts con fade-in y fade-out suave */
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+}
+
+.toast-item {
+  animation: toastIn 0.28s var(--ease-spring) both;
+}
+
+.toast-item.is-leaving {
+  animation: toastOut 0.22s var(--ease-smooth) forwards;
+}
+
+/* Sala de espera (#view-waiting): entrada escalonada */
+#view-waiting.active .waiting-layout > .surface-card:first-child {
+  animation: emergeUp 0.42s var(--ease-spring) backwards;
+}
+
+#view-waiting.active .room-code-box {
+  animation: emergePop 0.44s var(--ease-spring) 0.08s backwards;
+}
+
+#view-waiting.active .deck-summary-card {
+  animation: emergeUp 0.44s var(--ease-spring) 0.14s backwards;
+}
+
+/* Aparición suave de elementos dinámicos */
+.status-banner:not(.hidden),
+.role-context:not(.hidden),
+.timer-wrapper:not(.hidden),
+.spectators-info:not(.hidden),
+.voters-chip-list:not(.hidden),
+#btn-go-voting:not(.hidden),
+#btn-open-penalty:not(.hidden),
+#input-custom-rounds:not(.hidden),
+#input-local-custom-rounds:not(.hidden) {
+  animation: emergeUp 0.26s var(--ease-smooth) both;
 }
 
 /* Reglas escalonadas al abrir modal */
