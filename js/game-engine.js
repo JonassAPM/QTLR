@@ -119,6 +119,7 @@ export const GameEngine = {
   },
 
   async createRoom(rawPlayerName) {
+    Security.assertRateLimit('createRoom', 1500);
     const uid = this.getCurrentUid();
     if (!uid) throw new Error('Sesión no autenticada.');
 
@@ -175,6 +176,7 @@ export const GameEngine = {
   },
 
   async joinRoom(rawRoomCode, rawPlayerName) {
+    Security.assertRateLimit('joinRoom', 1000);
     const uid = this.getCurrentUid();
     if (!uid) throw new Error('Sesión no autenticada.');
 
@@ -352,14 +354,31 @@ export const GameEngine = {
   },
 
   async updateSettings(roomId, totalRounds, debateDuration, allowSpectators) {
+    const uid = this.getCurrentUid();
+    if (!uid) throw new Error('Sesión no autenticada.');
+
+    const allowedDurations = [0, 45, 60, 90];
+    const parsedDuration = Number(debateDuration);
+    const safeDuration = allowedDurations.includes(parsedDuration) ? parsedDuration : 60;
+
     const roomRef = doc(db, 'rooms', roomId);
-    const snap = await getDoc(roomRef);
-    const maxRounds = Math.max(1, (snap.exists() ? snap.data().deck?.length : 80) || 80);
-    const clampedRounds = Math.max(1, Math.min(maxRounds, Math.floor(Number(totalRounds) || 10)));
-    await updateDoc(roomRef, {
-      totalRounds: clampedRounds,
-      debateDuration: Number(debateDuration),
-      allowSpectators: Boolean(allowSpectators)
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) throw new Error('La sala ya no existe.');
+      const data = snap.data();
+      if (data.hostUid !== uid) {
+        throw new Error('Solo el anfitrión puede cambiar la configuración.');
+      }
+      const maxRounds = Math.max(1, (data.deck?.length) || 86);
+      const clampedRounds = Math.max(
+        1,
+        Math.min(maxRounds, Math.floor(Number(totalRounds) || 10))
+      );
+      tx.update(roomRef, {
+        totalRounds: clampedRounds,
+        debateDuration: safeDuration,
+        allowSpectators: Boolean(allowSpectators)
+      });
     });
   },
 
@@ -453,6 +472,7 @@ export const GameEngine = {
   },
 
   async castVote(roomId, targetUid) {
+    Security.assertRateLimit('castVote', 500);
     const myUid = this.getCurrentUid();
     if (!myUid) throw new Error('Sesión no autenticada.');
     if (targetUid === myUid) throw new Error('No puedes votarte a ti mismo.');
@@ -562,6 +582,7 @@ export const GameEngine = {
   },
 
   async startAccusation(roomId, targetUid) {
+    Security.assertRateLimit('startAccusation', 1500);
     const uid = this.getCurrentUid();
     if (!uid) throw new Error('Sesión no autenticada.');
     if (!targetUid || targetUid === uid) {
@@ -607,6 +628,7 @@ export const GameEngine = {
   },
 
   async castAccusationVote(roomId, votedUid) {
+    Security.assertRateLimit('castAccusationVote', 500);
     const myUid = this.getCurrentUid();
     if (!myUid) throw new Error('Sesión no autenticada.');
 

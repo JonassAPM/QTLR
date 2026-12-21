@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qsvb-shell-v1';
+const CACHE_NAME = 'qtlr-shell-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -11,8 +11,10 @@ const APP_SHELL = [
   './js/default-deck.js',
   './js/firebase-config.js',
   './js/game-engine.js',
+  './js/local-engine.js',
   './js/security.js',
   './js/ui-controller.js',
+  './icons/brand-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

@@ -10,6 +10,19 @@ export const Security = {
   MIN_CARD_LENGTH: 10,
   MAX_CARD_LENGTH: 280,
   MAX_NAME_LENGTH: 16,
+  _rateBuckets: new Map(),
+
+  /**
+   * Limita la frecuencia de acciones sensibles para evitar spam o flooding.
+   */
+  assertRateLimit(actionKey, minIntervalMs = 600) {
+    const now = Date.now();
+    const last = this._rateBuckets.get(actionKey) || 0;
+    if (now - last < minIntervalMs) {
+      throw new Error('Espera un momento antes de repetir esta acción.');
+    }
+    this._rateBuckets.set(actionKey, now);
+  },
 
   /**
    * Limpia y normaliza cualquier cadena de texto ingresada por el usuario.
@@ -18,8 +31,8 @@ export const Security = {
   sanitizeText(input, maxLength = 280) {
     if (typeof input !== 'string') return '';
     return input
-      .replace(/[\u0000-\u001F\u007F-\u009F]/g, '') // Elimina caracteres de control
-      .replace(/\s+/g, ' ')                        // Colapsa espacios múltiples
+      .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+      .replace(/\s+/g, ' ')
       .trim()
       .slice(0, maxLength);
   },
@@ -81,6 +94,16 @@ export const Security = {
       return { valid: false, error: 'El archivo no es un JSON válido.' };
     }
 
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Object.prototype.hasOwnProperty.call(parsed, '__proto__') ||
+      Object.prototype.hasOwnProperty.call(parsed, 'constructor') ||
+      Object.prototype.hasOwnProperty.call(parsed, 'prototype')
+    ) {
+      return { valid: false, error: 'Estructura JSON no permitida.' };
+    }
+
     const rawArray = Array.isArray(parsed) ? parsed : parsed?.cards;
 
     if (!Array.isArray(rawArray)) {
@@ -101,7 +124,13 @@ export const Security = {
     for (let i = 0; i < rawArray.length; i++) {
       const item = rawArray[i];
       if (Object.prototype.toString.call(item) !== '[object Object]') continue;
-      if (Object.prototype.hasOwnProperty.call(item, '__proto__')) continue;
+      if (
+        Object.prototype.hasOwnProperty.call(item, '__proto__') ||
+        Object.prototype.hasOwnProperty.call(item, 'constructor') ||
+        Object.prototype.hasOwnProperty.call(item, 'prototype')
+      ) {
+        continue;
+      }
 
       const rawText = typeof item.text === 'string' ? item.text : '';
       const cleanText = this.sanitizeText(rawText, this.MAX_CARD_LENGTH);

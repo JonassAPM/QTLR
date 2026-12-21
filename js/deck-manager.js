@@ -11,6 +11,7 @@ export const DeckManager = {
    * Agrega una nueva carta al mazo de la sala.
    */
   async addCard(roomId, rawText, currentDeck) {
+    Security.assertRateLimit('deckWrite', 400);
     const check = Security.validateCardText(rawText);
     if (!check.valid) {
       throw new Error(check.error);
@@ -45,6 +46,7 @@ export const DeckManager = {
    * Edita el texto de una carta específica mediante transacción segura.
    */
   async editCard(roomId, cardId, rawNewText) {
+    Security.assertRateLimit('deckWrite', 400);
     const check = Security.validateCardText(rawNewText);
     if (!check.valid) {
       throw new Error(check.error);
@@ -75,6 +77,7 @@ export const DeckManager = {
    * Elimina una carta manteniendo un mínimo de 5 cartas jugables.
    */
   async deleteCard(roomId, cardId) {
+    Security.assertRateLimit('deckWrite', 400);
     const roomRef = doc(db, 'rooms', roomId);
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(roomRef);
@@ -119,6 +122,7 @@ export const DeckManager = {
    * Lee, valida y reemplaza el mazo de la sala desde un archivo .json.
    */
   async importDeckJSON(roomId, file) {
+    Security.assertRateLimit('deckImport', 1500);
     if (!file) throw new Error('No se seleccionó ningún archivo.');
     if (file.size > Security.MAX_FILE_SIZE_BYTES) {
       throw new Error('El archivo excede el límite permitido de 150 KB.');
