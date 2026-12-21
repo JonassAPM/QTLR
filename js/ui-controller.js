@@ -51,9 +51,21 @@ const dom = {
   valMusicVolume: document.getElementById('val-music-volume'),
   btnShare: document.getElementById('btn-share'),
   btnClearCache: document.getElementById('btn-clear-cache'),
+  btnTopbarBack: document.getElementById('btn-topbar-back'),
+  btnMobileMenu: document.getElementById('btn-mobile-menu'),
+  iconMenuOpen: document.getElementById('icon-menu-open'),
+  iconMenuClose: document.getElementById('icon-menu-close'),
+  topbarMenu: document.getElementById('topbar-menu'),
   btnFullscreen: document.getElementById('btn-fullscreen'),
   iconFsEnter: document.getElementById('icon-fs-enter'),
   iconFsExit: document.getElementById('icon-fs-exit'),
+  modalConfirm: document.getElementById('modal-confirm'),
+  btnCloseConfirm: document.getElementById('btn-close-confirm'),
+  confirmTitle: document.getElementById('confirm-title'),
+  confirmMessage: document.getElementById('confirm-message'),
+  btnConfirmCancel: document.getElementById('btn-confirm-cancel'),
+  btnConfirmOk: document.getElementById('btn-confirm-ok'),
+  lobbyTabbedCard: document.querySelector('.lobby-tabbed-card'),
   toastContainer: document.getElementById('toast-container'),
 
   // Vistas
@@ -1317,10 +1329,17 @@ function renderDeckModalList() {
    SUSCRIPCIÓN A SALA Y EVENTOS
    ========================================================================== */
 
+function syncTopbarRoomState() {
+  const inRoom = Boolean(state.roomId);
+  dom.btnClearCache?.classList.toggle('hidden', inRoom);
+  dom.btnTopbarBack?.classList.toggle('hidden', !inRoom);
+}
+
 function enterRoom(roomId) {
   state.roomId = roomId;
   state.lastPhaseKey = null;
   state.lastPlayerCount = 0;
+  syncTopbarRoomState();
 
   dom.topbarRoomCode.textContent = roomId;
   dom.btnRoomPill.classList.add('hidden');
@@ -1385,6 +1404,8 @@ function exitToLobby(notice = null) {
   dom.modalEditCard.classList.add('hidden');
   dom.modalAccusation.classList.add('hidden');
   dom.modalAccusePick.classList.add('hidden');
+  dom.modalConfirm?.classList.add('hidden');
+  syncTopbarRoomState();
   switchView('lobby');
   if (notice) showToast(notice, 'info');
 }
@@ -1446,9 +1467,59 @@ function bindEvents() {
     dom.audioMixerPopover.classList.toggle('hidden');
   });
 
-  dom.btnClearCache.addEventListener('click', async () => {
+  // Modal de confirmación personalizado (reemplaza el diálogo nativo del navegador)
+  let confirmAction = null;
+  const closeConfirmModal = () => {
+    confirmAction = null;
+    dom.modalConfirm?.classList.add('hidden');
+  };
+  const openConfirmModal = ({ title, message, confirmText = 'Confirmar', onConfirm }) => {
+    if (dom.confirmTitle) dom.confirmTitle.textContent = title;
+    if (dom.confirmMessage) dom.confirmMessage.textContent = message;
+    if (dom.btnConfirmOk) dom.btnConfirmOk.textContent = confirmText;
+    confirmAction = onConfirm;
+    dom.modalConfirm?.classList.remove('hidden');
+  };
+
+  dom.btnCloseConfirm?.addEventListener('click', () => {
     AudioFX.playClick();
-    dom.btnClearCache.disabled = true;
+    closeConfirmModal();
+  });
+  dom.btnConfirmCancel?.addEventListener('click', () => {
+    AudioFX.playClick();
+    closeConfirmModal();
+  });
+  dom.modalConfirm?.addEventListener('click', (e) => {
+    if (e.target === dom.modalConfirm) closeConfirmModal();
+  });
+  dom.btnConfirmOk?.addEventListener('click', async () => {
+    AudioFX.playClick();
+    const fn = confirmAction;
+    closeConfirmModal();
+    if (fn) await fn();
+  });
+
+  // Menú hamburguesa en móvil
+  const setMobileMenuOpen = (open) => {
+    dom.topbarMenu?.classList.toggle('menu-open', open);
+    dom.iconMenuOpen?.classList.toggle('hidden', open);
+    dom.iconMenuClose?.classList.toggle('hidden', !open);
+    dom.btnMobileMenu?.setAttribute('aria-expanded', String(open));
+  };
+
+  dom.btnMobileMenu?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    AudioFX.playClick();
+    const isOpen = dom.topbarMenu?.classList.contains('menu-open');
+    setMobileMenuOpen(!isOpen);
+  });
+
+  dom.topbarMenu?.querySelector('.topbar-menu-buttons')?.addEventListener('click', () => {
+    setMobileMenuOpen(false);
+  });
+
+  const performCacheReload = async () => {
+    if (dom.btnClearCache) dom.btnClearCache.disabled = true;
     showToast('Limpiando caché y actualizando...', 'info');
     try {
       if ('caches' in window) {
@@ -1465,6 +1536,7 @@ function bindEvents() {
         fetch('./css/animations.css', { cache: 'reload' }),
         fetch('./js/ui-controller.js', { cache: 'reload' }),
         fetch('./js/game-engine.js', { cache: 'reload' }),
+        fetch('./js/local-engine.js', { cache: 'reload' }),
         fetch('./js/audio-fx.js', { cache: 'reload' })
       ]).catch(() => {});
     } catch {
@@ -1472,7 +1544,43 @@ function bindEvents() {
     }
     const cleanUrl = `${window.location.origin}${window.location.pathname}?v=${Date.now()}`;
     window.location.replace(cleanUrl);
+  };
+
+  dom.btnClearCache.addEventListener('click', () => {
+    AudioFX.playClick();
+    openConfirmModal({
+      title: '¿Recargar la página?',
+      message: 'Se limpiará la caché local y se cargará la versión más reciente del juego.',
+      confirmText: 'Recargar',
+      onConfirm: performCacheReload
+    });
   });
+
+  // Botón de volver (flecha) cuando está dentro de una sala o partida
+  const requestLeaveRoom = () => {
+    if (!state.roomId) return;
+    AudioFX.playClick();
+    const isLocal = Boolean(state.roomData?.isLocal);
+    const isHost = !isLocal && state.roomData?.hostUid === GameEngine.getCurrentUid();
+    openConfirmModal({
+      title: isLocal ? '¿Salir de la partida local?' : '¿Abandonar la sala?',
+      message: isLocal
+        ? 'Se perderá el progreso de la partida actual.'
+        : isHost
+          ? 'Eres el anfitrión: si sales, la sala se cerrará para todos los jugadores.'
+          : 'Saldrás de la mesa actual y volverás al inicio.',
+      confirmText: 'Salir',
+      onConfirm: async () => {
+        const id = state.roomId;
+        exitToLobby();
+        if (!isLocal && id) {
+          await GameEngine.leaveRoom(id);
+        }
+      }
+    });
+  };
+
+  dom.btnTopbarBack?.addEventListener('click', requestLeaveRoom);
 
   document.addEventListener('click', (e) => {
     if (
@@ -1481,6 +1589,13 @@ function bindEvents() {
       e.target !== dom.btnAudioMixer
     ) {
       dom.audioMixerPopover.classList.add('hidden');
+    }
+    if (
+      dom.topbarMenu?.classList.contains('menu-open') &&
+      !dom.topbarMenu.contains(e.target) &&
+      !dom.btnMobileMenu?.contains(e.target)
+    ) {
+      setMobileMenuOpen(false);
     }
   });
 
@@ -1603,11 +1718,16 @@ function bindEvents() {
     }
   });
 
-  // Pestañas Multijugador / Local en el Lobby
+  // Pestañas Multijugador / Local en el Lobby con animación suave de despliegue
   const switchLobbyTab = (mode) => {
+    if (state.lobbyMode === mode) return;
     AudioFX.playClick();
     state.lobbyMode = mode;
     const isLocal = mode === 'local';
+
+    const card = dom.lobbyTabbedCard;
+    const startHeight = card ? card.offsetHeight : 0;
+
     dom.tabModeMultiplayer?.classList.toggle('active', !isLocal);
     dom.tabModeLocal?.classList.toggle('active', isLocal);
     dom.tabModeMultiplayer?.setAttribute('aria-selected', String(!isLocal));
@@ -1616,6 +1736,24 @@ function bindEvents() {
     dom.panelLocal?.classList.toggle('hidden', !isLocal);
     if (isLocal && dom.localDeckCount) {
       dom.localDeckCount.textContent = String(LocalEngine.getPendingDeck().length);
+    }
+
+    if (card && startHeight > 0) {
+      card.style.height = `${startHeight}px`;
+      void card.offsetHeight;
+      card.style.height = 'auto';
+      const endHeight = card.offsetHeight;
+      card.style.height = `${startHeight}px`;
+      requestAnimationFrame(() => {
+        card.style.height = `${endHeight}px`;
+      });
+      const onDone = (e) => {
+        if (e.propertyName === 'height') {
+          card.style.height = '';
+          card.removeEventListener('transitionend', onDone);
+        }
+      };
+      card.addEventListener('transitionend', onDone);
     }
   };
   dom.tabModeMultiplayer?.addEventListener('click', () => switchLobbyTab('multiplayer'));
@@ -1642,6 +1780,7 @@ function bindEvents() {
       state.lastPhaseKey = null;
       state.lastScores = {};
       state.localActivePlayerUid = 'local_p1';
+      syncTopbarRoomState();
 
       LocalEngine.subscribe((roomData) => {
         state.roomData = roomData;
@@ -1988,7 +2127,7 @@ function bindEvents() {
     syncFullscreenIcon();
   }
 
-  // Evitar recarga accidental por deslizamiento (pull-to-refresh) en móvil y confirmación al salir de sala
+  // Evitar recarga accidental por deslizamiento (pull-to-refresh) en móvil
   let touchStartY = 0;
   document.addEventListener(
     'touchstart',
@@ -2014,13 +2153,6 @@ function bindEvents() {
     },
     { passive: false }
   );
-
-  window.addEventListener('beforeunload', (e) => {
-    if (state.roomId) {
-      e.preventDefault();
-      e.returnValue = '';
-    }
-  });
 
   dom.inputCode.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') dom.btnJoinRoom.click();

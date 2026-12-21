@@ -562,6 +562,8 @@ body {
   z-index: 1;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
+  overflow: hidden;
+  transition: height 0.36s var(--ease-smooth);
 }
 
 .lobby-tab-panel {
@@ -1546,6 +1548,79 @@ body {
   50% {
     box-shadow: var(--shadow-elevated), 0 0 44px rgba(239, 68, 68, 0.65);
   }
+}
+
+.topbar-menu {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.topbar-menu-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mobile-menu-btn {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .topbar-menu {
+    display: none;
+    position: fixed;
+    top: 3.65rem;
+    right: 0.85rem;
+    width: min(290px, calc(100vw - 1.7rem));
+    padding: 0.9rem;
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-medium);
+    box-shadow: var(--shadow-elevated);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    z-index: var(--z-modal);
+  }
+
+  .topbar-menu.menu-open {
+    display: flex;
+  }
+
+  .topbar-menu .audio-control {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .topbar-menu .power-bar {
+    flex: 1;
+    width: auto;
+  }
+
+  .topbar-menu-buttons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+    gap: 0.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .topbar-menu-buttons .icon-btn {
+    width: 100%;
+    height: 40px;
+  }
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 1rem;
 }
 
 .confetti-canvas {

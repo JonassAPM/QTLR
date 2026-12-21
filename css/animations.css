@@ -413,6 +413,110 @@
   animation: slideInLeft 0.32s var(--ease-spring) backwards;
 }
 
+/* Despliegue suave de pestañas Multijugador / Local */
+@keyframes panelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lobby-tab-panel:not(.hidden) {
+  animation: panelReveal 0.34s var(--ease-smooth) both;
+}
+
+/* Lobby vivo: entrada escalonada */
+#view-lobby.active .hero-title {
+  animation: emergeUp 0.48s var(--ease-spring) backwards;
+}
+#view-lobby.active .hero-tagline {
+  animation: emergeUp 0.48s var(--ease-spring) 0.08s backwards;
+}
+#view-lobby.active .lobby-tabs-shell {
+  animation: emergePop 0.5s var(--ease-spring) 0.14s backwards;
+}
+
+/* Modales vivos */
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalPanelPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-backdrop:not(.hidden) {
+  animation: modalFadeIn 0.22s var(--ease-smooth) both;
+}
+
+.modal-backdrop:not(.hidden) .modal-panel {
+  animation: modalPanelPop 0.34s var(--ease-spring) both;
+}
+
+/* Reglas escalonadas al abrir modal */
+.modal-backdrop:not(.hidden) .rules-step:nth-child(1) { animation: slideInLeft 0.35s var(--ease-spring) 0.04s backwards; }
+.modal-backdrop:not(.hidden) .rules-step:nth-child(2) { animation: slideInLeft 0.35s var(--ease-spring) 0.09s backwards; }
+.modal-backdrop:not(.hidden) .rules-step:nth-child(3) { animation: slideInLeft 0.35s var(--ease-spring) 0.14s backwards; }
+.modal-backdrop:not(.hidden) .rules-step:nth-child(4) { animation: slideInLeft 0.35s var(--ease-spring) 0.19s backwards; }
+.modal-backdrop:not(.hidden) .rules-penalty-callout { animation: emergeUp 0.38s var(--ease-spring) 0.24s backwards; }
+
+/* Asientos ocupados y badges con rebote */
+@keyframes seatPop {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+.seat-card.occupied {
+  animation: seatPop 0.4s var(--ease-spring);
+}
+
+@keyframes stancePop {
+  0% { transform: scale(0.82); opacity: 0.5; }
+  65% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.role-card-3d.is-flipped .stance-badge {
+  animation: stancePop 0.45s var(--ease-spring) 0.22s backwards;
+}
+
+/* Menú hamburguesa móvil */
+@keyframes menuDropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.topbar-menu.menu-open {
+  animation: menuDropIn 0.24s var(--ease-spring) both;
+}
+
+/* Feedback táctil en botones y tarjetas */
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.local-switch-btn:active:not(:disabled),
+.vote-candidate-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+}
+
 /* Respetar preferencia de movimiento reducido */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

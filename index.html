@@ -37,95 +37,119 @@
         <span id="topbar-room-code">------</span>
         <span>Copiar</span>
       </button>
-      <div class="audio-control">
-        <button id="btn-mute" class="icon-btn" type="button" aria-label="Silenciar o activar sonido" title="Silenciar / Activar">
-          <svg id="icon-sound-on" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-          <svg id="icon-sound-off" class="svg-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <line x1="23" y1="9" x2="17" y2="15"></line>
-            <line x1="17" y1="9" x2="23" y2="15"></line>
-          </svg>
-        </button>
-        <label class="sr-only" for="slider-master-volume">Volumen general</label>
-        <input id="slider-master-volume" class="power-bar" type="range" min="0" max="100" value="85" title="Volumen general">
-        <button id="btn-audio-mixer" class="icon-btn icon-btn-sm" type="button" aria-label="Mezclador de efectos y música" title="Efectos y Música">
-          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="4" y1="21" x2="4" y2="14"></line>
-            <line x1="4" y1="10" x2="4" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12" y2="3"></line>
-            <line x1="20" y1="21" x2="20" y2="16"></line>
-            <line x1="20" y1="12" x2="20" y2="3"></line>
-            <line x1="1" y1="14" x2="7" y2="14"></line>
-            <line x1="9" y1="8" x2="15" y2="8"></line>
-            <line x1="17" y1="16" x2="23" y2="16"></line>
-          </svg>
-        </button>
 
-        <div id="audio-mixer-popover" class="audio-mixer-popover hidden" role="dialog" aria-label="Control de volumen">
-          <div class="mixer-row">
-            <div class="mixer-label-row">
-              <label class="form-label" for="slider-sfx-volume">Efectos</label>
-              <span id="val-sfx-volume" class="mixer-val">90%</span>
+      <button id="btn-topbar-back" class="icon-btn hidden" type="button" aria-label="Abandonar sala y volver" title="Volver al inicio">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="19" y1="12" x2="5" y2="12"></line>
+          <polyline points="12 19 5 12 12 5"></polyline>
+        </svg>
+      </button>
+
+      <button id="btn-mobile-menu" class="icon-btn mobile-menu-btn" type="button" aria-label="Abrir menú" aria-expanded="false" title="Menú">
+        <svg id="icon-menu-open" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+        <svg id="icon-menu-close" class="svg-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+
+      <div id="topbar-menu" class="topbar-menu">
+        <div class="audio-control">
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="Silenciar o activar sonido" title="Silenciar / Activar">
+            <svg id="icon-sound-on" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="icon-sound-off" class="svg-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <label class="sr-only" for="slider-master-volume">Volumen general</label>
+          <input id="slider-master-volume" class="power-bar" type="range" min="0" max="100" value="85" title="Volumen general">
+          <button id="btn-audio-mixer" class="icon-btn icon-btn-sm" type="button" aria-label="Mezclador de efectos y música" title="Efectos y Música">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line>
+              <line x1="9" y1="8" x2="15" y2="8"></line>
+              <line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+          </button>
+
+          <div id="audio-mixer-popover" class="audio-mixer-popover hidden" role="dialog" aria-label="Control de volumen">
+            <div class="mixer-row">
+              <div class="mixer-label-row">
+                <label class="form-label" for="slider-sfx-volume">Efectos</label>
+                <span id="val-sfx-volume" class="mixer-val">90%</span>
+              </div>
+              <input id="slider-sfx-volume" class="power-bar" type="range" min="0" max="100" value="90">
             </div>
-            <input id="slider-sfx-volume" class="power-bar" type="range" min="0" max="100" value="90">
-          </div>
-          <div class="mixer-row">
-            <div class="mixer-label-row">
-              <label class="form-label" for="slider-music-volume">Música</label>
-              <span id="val-music-volume" class="mixer-val">55%</span>
+            <div class="mixer-row">
+              <div class="mixer-label-row">
+                <label class="form-label" for="slider-music-volume">Música</label>
+                <span id="val-music-volume" class="mixer-val">55%</span>
+              </div>
+              <input id="slider-music-volume" class="power-bar" type="range" min="0" max="100" value="55">
             </div>
-            <input id="slider-music-volume" class="power-bar" type="range" min="0" max="100" value="55">
           </div>
         </div>
+
+        <div class="topbar-menu-buttons">
+          <button id="btn-open-rules" class="icon-btn" type="button" aria-label="Reglas del juego" title="Reglas del juego">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              <line x1="9" y1="7" x2="16" y2="7"></line>
+              <line x1="9" y1="11" x2="14" y2="11"></line>
+            </svg>
+          </button>
+
+          <button id="btn-share" class="icon-btn" type="button" aria-label="Compartir juego o sala" title="Compartir">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+          </button>
+
+          <button id="btn-clear-cache" class="icon-btn" type="button" aria-label="Limpiar caché y actualizar página" title="Limpiar caché y actualizar">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path>
+              <path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"></path>
+            </svg>
+          </button>
+
+          <button id="btn-fullscreen" class="icon-btn" type="button" aria-label="Pantalla completa" title="Pantalla completa">
+            <svg id="icon-fs-enter" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <svg id="icon-fs-exit" class="svg-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 14 10 14 10 20"></polyline>
+              <polyline points="20 10 14 10 14 4"></polyline>
+              <line x1="14" y1="10" x2="21" y2="3"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
+        </div>
       </div>
-
-      <button id="btn-open-rules" class="icon-btn" type="button" aria-label="Reglas del juego" title="Reglas del juego">
-        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-          <line x1="9" y1="7" x2="16" y2="7"></line>
-          <line x1="9" y1="11" x2="14" y2="11"></line>
-        </svg>
-      </button>
-
-      <button id="btn-share" class="icon-btn" type="button" aria-label="Compartir juego o sala" title="Compartir">
-        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="18" cy="5" r="3"></circle>
-          <circle cx="6" cy="12" r="3"></circle>
-          <circle cx="18" cy="19" r="3"></circle>
-          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-        </svg>
-      </button>
-
-      <button id="btn-clear-cache" class="icon-btn" type="button" aria-label="Limpiar caché y actualizar página" title="Limpiar caché y actualizar">
-        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="23 4 23 10 17 10"></polyline>
-          <polyline points="1 20 1 14 7 14"></polyline>
-          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path>
-          <path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"></path>
-        </svg>
-      </button>
-
-      <button id="btn-fullscreen" class="icon-btn" type="button" aria-label="Pantalla completa" title="Pantalla completa">
-        <svg id="icon-fs-enter" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="15 3 21 3 21 9"></polyline>
-          <polyline points="9 21 3 21 3 15"></polyline>
-          <line x1="21" y1="3" x2="14" y2="10"></line>
-          <line x1="3" y1="21" x2="10" y2="14"></line>
-        </svg>
-        <svg id="icon-fs-exit" class="svg-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="4 14 10 14 10 20"></polyline>
-          <polyline points="20 10 14 10 14 4"></polyline>
-          <line x1="14" y1="10" x2="21" y2="3"></line>
-          <line x1="3" y1="21" x2="10" y2="14"></line>
-        </svg>
-      </button>
     </div>
   </header>
 
@@ -565,6 +589,28 @@
       <div class="modal-body">
         <p id="accusation-progress" class="form-label">0/3 votos listos...</p>
         <div id="accusation-options" class="vote-options-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE CONFIRMACIÓN PERSONALIZADO -->
+  <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-panel modal-sm">
+      <div class="modal-header">
+        <h2 id="confirm-title" class="modal-title">Confirmar acción</h2>
+        <button id="btn-close-confirm" class="icon-btn" type="button" aria-label="Cancelar">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message" class="hero-subtitle">-</p>
+        <div class="confirm-actions">
+          <button id="btn-confirm-cancel" class="btn btn-secondary" type="button">Cancelar</button>
+          <button id="btn-confirm-ok" class="btn btn-danger" type="button">Confirmar</button>
+        </div>
       </div>
     </div>
   </div>
