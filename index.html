@@ -113,24 +113,87 @@
         <p class="hero-tagline">3 personajes entran a un bar, pero una pregunta los juntará y cambiará el rumbo de la noche.</p>
       </div>
 
-      <div class="surface-card lobby-grid">
-        <div class="form-group">
-          <label class="form-label" for="input-player-name">Tu apodo</label>
-          <input id="input-player-name" class="input-field" type="text" maxlength="16" autocomplete="nickname" placeholder="Ej. El Cínico">
+      <div class="lobby-tabs-shell">
+        <div class="lobby-tabs-bar" role="tablist" aria-label="Modo de juego">
+          <button id="tab-mode-multiplayer" class="lobby-tab active" type="button" role="tab" aria-selected="true" aria-controls="panel-multiplayer">
+            Multijugador
+          </button>
+          <button id="tab-mode-local" class="lobby-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-local">
+            Local
+          </button>
         </div>
 
-        <div class="lobby-actions">
-          <button id="btn-create-room" class="btn btn-primary btn-full" type="button">
-            Crear Nueva Sala
-          </button>
+        <div class="surface-card lobby-grid lobby-tabbed-card">
+          <div id="panel-multiplayer" class="lobby-tab-panel" role="tabpanel" aria-labelledby="tab-mode-multiplayer">
+            <div class="form-group">
+              <label class="form-label" for="input-player-name">Tu apodo</label>
+              <input id="input-player-name" class="input-field" type="text" maxlength="16" autocomplete="nickname" placeholder="Ej. El Cínico">
+            </div>
 
-          <div class="divider-text">o únete a una mesa</div>
+            <div class="lobby-actions">
+              <button id="btn-create-room" class="btn btn-primary btn-full" type="button">
+                Crear Nueva Sala
+              </button>
 
-          <div class="join-row">
-            <label class="sr-only" for="input-room-code">Código de sala</label>
-            <input id="input-room-code" class="input-field input-code" type="text" maxlength="6" placeholder="BAR72K">
-            <button id="btn-join-room" class="btn btn-secondary" type="button">
-              Unirse
+              <div class="divider-text">o únete a una mesa</div>
+
+              <div class="join-row">
+                <label class="sr-only" for="input-room-code">Código de sala</label>
+                <input id="input-room-code" class="input-field input-code" type="text" maxlength="6" placeholder="BAR72K">
+                <button id="btn-join-room" class="btn btn-secondary" type="button">
+                  Unirse
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="panel-local" class="lobby-tab-panel hidden" role="tabpanel" aria-labelledby="tab-mode-local">
+            <div class="local-players-inputs">
+              <div class="form-group">
+                <label class="form-label" for="input-local-p1">Jugador 1</label>
+                <input id="input-local-p1" class="input-field" type="text" maxlength="16" placeholder="Ej. Ana">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="input-local-p2">Jugador 2</label>
+                <input id="input-local-p2" class="input-field" type="text" maxlength="16" placeholder="Ej. Carlos">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="input-local-p3">Jugador 3</label>
+                <input id="input-local-p3" class="input-field" type="text" maxlength="16" placeholder="Ej. Luis">
+              </div>
+            </div>
+
+            <div class="config-grid">
+              <div class="form-group">
+                <label class="form-label" for="select-local-rounds">Cantidad de preguntas</label>
+                <select id="select-local-rounds" class="select-field">
+                  <option value="5">5 preguntas</option>
+                  <option value="10" selected>10 preguntas</option>
+                  <option value="15">15 preguntas</option>
+                  <option value="custom">Personalizado</option>
+                </select>
+                <input id="input-local-custom-rounds" class="input-field hidden" type="number" min="1" max="86" placeholder="Ej. 12">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="select-local-duration">Tiempo de debate</label>
+                <select id="select-local-duration" class="select-field">
+                  <option value="45">45 segundos</option>
+                  <option value="60" selected>60 segundos</option>
+                  <option value="90">90 segundos</option>
+                  <option value="0">Libre · Sin límite</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="local-deck-row">
+              <span class="form-label">Mazo · <strong id="local-deck-count">86</strong> cartas</span>
+              <button id="btn-open-deck-local" class="btn btn-secondary btn-sm" type="button">
+                Gestionar Cartas
+              </button>
+            </div>
+
+            <button id="btn-start-local-game" class="btn btn-primary btn-full" type="button">
+              Abrir el Bar (Local)
             </button>
           </div>
         </div>
@@ -232,6 +295,7 @@
       <div class="stage-grid">
         <!-- Tu Carta de Rol 3D (Arriba para visibilidad inmediata) -->
         <div id="role-card-scene" class="role-card-scene">
+          <div id="local-player-switcher" class="local-player-switcher hidden" role="tablist" aria-label="Ver carta de jugador"></div>
           <div id="my-role-card-3d" class="role-card-3d">
             <div class="role-card-face role-card-back role-card-inner">
               <span class="role-tag">Identidad</span>

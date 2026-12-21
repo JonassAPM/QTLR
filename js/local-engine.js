@@ -1,0 +1,492 @@
+/**
+ * Motor Local (Pass-and-Play) - ¿Quién tiene la razón?
+ * Misma máquina de estados en memoria, sin sala ni código de Firebase.
+ */
+
+import { createDefaultDeck } from './default-deck.js';
+import { assignRoundIdentities, shuffleArray } from './game-engine.js';
+import { Security } from './security.js';
+
+export const LocalEngine = {
+  room: null,
+  onUpdateCallback: null,
+  pendingDeck: createDefaultDeck(),
+
+  emit() {
+    if (this.onUpdateCallback && this.room) {
+      this.onUpdateCallback(structuredClone(this.room));
+    }
+  },
+
+  subscribe(onUpdate) {
+    this.onUpdateCallback = onUpdate;
+  },
+
+  stop() {
+    this.onUpdateCallback = null;
+    this.room = null;
+  },
+
+  getPendingDeck() {
+    return this.pendingDeck;
+  },
+
+  createLocalMatch(rawNames, totalRounds, debateDuration) {
+    const names = rawNames.map((raw, idx) => {
+      const fallback = `Jugador ${idx + 1}`;
+      const candidate = raw && raw.trim().length > 0 ? raw : fallback;
+      const check = Security.validatePlayerName(candidate);
+      if (!check.valid) {
+        throw new Error(`Jugador ${idx + 1}: ${check.error}`);
+      }
+      return check.value;
+    });
+
+    const uniqueNames = new Set(names.map((n) => n.toLowerCase()));
+    if (uniqueNames.size < 3) {
+      throw new Error('Los 3 jugadores deben tener nombres distintos.');
+    }
+
+    const deck = this.pendingDeck.map((c) => ({ ...c, used: false }));
+    if (deck.length < Security.MIN_CARDS) {
+      throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
+    }
+
+    const maxRounds = Math.max(1, deck.length);
+    const clampedRounds = Math.max(
+      1,
+      Math.min(maxRounds, Math.floor(Number(totalRounds) || 10))
+    );
+
+    const now = Date.now();
+    const playerOrder = ['local_p1', 'local_p2', 'local_p3'];
+    const players = {};
+    playerOrder.forEach((uid, idx) => {
+      players[uid] = {
+        uid,
+        name: names[idx],
+        score: 0,
+        roleId: null,
+        categoryId: null,
+        stanceId: null,
+        roleHistory: [],
+        categoryHistory: [],
+        stanceHistory: [],
+        connected: true,
+        joinedAt: now + idx
+      };
+    });
+
+    this.room = {
+      isLocal: true,
+      roomId: 'LOCAL',
+      hostUid: 'local_p1',
+      allowSpectators: false,
+      status: 'playing',
+      phase: 'waiting',
+      round: 0,
+      totalRounds: clampedRounds,
+      debateDuration: Number(debateDuration),
+      phaseEndsAt: null,
+      createdAt: now,
+      players,
+      spectators: {},
+      playerOrder,
+      currentPremise: null,
+      votes: {},
+      localVoting: {
+        voterIdx: 0,
+        ready: false,
+        candidateOrder: []
+      },
+      lastRoundWinner: null,
+      lastRoundVotes: {},
+      accusation: null,
+      lastAccusationResult: null,
+      deck
+    };
+
+    this.startRound();
+    return this.room;
+  },
+
+  startRound() {
+    if (!this.room) return;
+
+    let deck = [...(this.room.deck || [])];
+    let unused = deck.filter((c) => !c.used);
+    if (unused.length === 0) {
+      deck = deck.map((c) => ({ ...c, used: false }));
+      unused = deck;
+    }
+
+    const chosenCard = unused[Math.floor(Math.random() * unused.length)];
+    const updatedDeck = deck.map((c) =>
+      c.id === chosenCard.id ? { ...c, used: true } : c
+    );
+
+    const { assignedCategories, assignedRoles, assignedStances } =
+      assignRoundIdentities(this.room.players, this.room.playerOrder);
+
+    const updatedPlayers = { ...this.room.players };
+    this.room.playerOrder.forEach((pUid, idx) => {
+      const prevRoleHistory = updatedPlayers[pUid].roleHistory || [];
+      const prevCatHistory = updatedPlayers[pUid].categoryHistory || [];
+      const prevStanceHistory = updatedPlayers[pUid].stanceHistory || [];
+      updatedPlayers[pUid] = {
+        ...updatedPlayers[pUid],
+        roleId: assignedRoles[idx],
+        categoryId: assignedCategories[idx],
+        stanceId: assignedStances[idx],
+        roleHistory: [...prevRoleHistory.slice(-5), assignedRoles[idx]],
+        categoryHistory: [...prevCatHistory.slice(-4), assignedCategories[idx]],
+        stanceHistory: [...prevStanceHistory.slice(-4), assignedStances[idx]]
+      };
+    });
+
+    this.room = {
+      ...this.room,
+      status: 'playing',
+      phase: 'dealing',
+      round: (this.room.round || 0) + 1,
+      phaseEndsAt: Date.now() + 4000,
+      players: updatedPlayers,
+      currentPremise: { id: chosenCard.id, text: chosenCard.text },
+      votes: {},
+      localVoting: {
+        voterIdx: 0,
+        ready: false,
+        candidateOrder: []
+      },
+      lastRoundWinner: null,
+      lastRoundVotes: {},
+      accusation: null,
+      deck: updatedDeck
+    };
+
+    this.emit();
+  },
+
+  advancePhase(expectedCurrentPhase, nextPhase, durationMs = null) {
+    if (!this.room) return;
+    if (this.room.phase !== expectedCurrentPhase) return;
+    if (this.room.accusation?.active) return;
+
+    const patch = {
+      phase: nextPhase,
+      phaseEndsAt: durationMs ? Date.now() + durationMs : null
+    };
+
+    if (nextPhase === 'voting') {
+      patch.votes = {};
+      patch.localVoting = {
+        voterIdx: 0,
+        ready: false,
+        candidateOrder: []
+      };
+    }
+
+    this.room = { ...this.room, ...patch };
+    this.emit();
+  },
+
+  setLocalVoteReady() {
+    if (!this.room || this.room.phase !== 'voting') return;
+    const lv = this.room.localVoting || { voterIdx: 0, ready: false, candidateOrder: [] };
+    const voterUid = this.room.playerOrder[lv.voterIdx];
+    if (!voterUid) return;
+
+    const others = this.room.playerOrder.filter((uid) => uid !== voterUid);
+    this.room = {
+      ...this.room,
+      localVoting: {
+        voterIdx: lv.voterIdx,
+        ready: true,
+        candidateOrder: shuffleArray(others)
+      }
+    };
+    this.emit();
+  },
+
+  castVote(targetUid) {
+    if (!this.room || this.room.phase !== 'voting') {
+      throw new Error('La votación no está activa en este momento.');
+    }
+
+    const lv = this.room.localVoting || { voterIdx: 0, ready: false, candidateOrder: [] };
+    const voterUid = this.room.playerOrder[lv.voterIdx];
+    if (!voterUid || targetUid === voterUid || !this.room.players[targetUid]) {
+      throw new Error('Voto no válido.');
+    }
+
+    const votes = { ...(this.room.votes || {}), [voterUid]: targetUid };
+    const nextIdx = lv.voterIdx + 1;
+
+    this.room = {
+      ...this.room,
+      votes,
+      localVoting: {
+        voterIdx: nextIdx,
+        ready: false,
+        candidateOrder: []
+      }
+    };
+    this.emit();
+  },
+
+  revealVerdict() {
+    if (!this.room || this.room.phase !== 'voting') return;
+    const votes = this.room.votes || {};
+    if (Object.keys(votes).length < this.room.playerOrder.length) return;
+
+    const tally = {};
+    Object.values(votes).forEach((votedUid) => {
+      tally[votedUid] = (tally[votedUid] || 0) + 1;
+    });
+
+    const maxVotes = Math.max(...Object.values(tally));
+    const topCandidates = Object.entries(tally)
+      .filter(([, count]) => count === maxVotes)
+      .map(([uid]) => uid);
+
+    const winnerUid = topCandidates.length === 1 ? topCandidates[0] : null;
+    const updatedPlayers = { ...this.room.players };
+    if (winnerUid && updatedPlayers[winnerUid]) {
+      updatedPlayers[winnerUid] = {
+        ...updatedPlayers[winnerUid],
+        score: (updatedPlayers[winnerUid].score || 0) + 1
+      };
+    }
+
+    const reachedEnd =
+      (this.room.round || 1) >= Math.min(this.room.totalRounds || 10, (this.room.deck || []).length);
+
+    this.room = {
+      ...this.room,
+      players: updatedPlayers,
+      lastRoundWinner: winnerUid,
+      lastRoundVotes: votes,
+      status: reachedEnd ? 'gameover' : 'playing',
+      phase: reachedEnd ? 'gameover' : 'verdict',
+      phaseEndsAt: null
+    };
+    this.emit();
+  },
+
+  startAccusation(accuserUid, targetUid) {
+    if (!this.room) return;
+    if (!accuserUid || !targetUid || accuserUid === targetUid) {
+      throw new Error('Debes elegir un acusador y un acusado distintos.');
+    }
+    if (this.room.phase !== 'premise' && this.room.phase !== 'debate') {
+      throw new Error('Solo puedes activar una penalización durante la premisa o el debate.');
+    }
+    if (this.room.accusation?.active) {
+      throw new Error('Ya hay una acusación activa en la mesa.');
+    }
+
+    const pausedRemainingMs = this.room.phaseEndsAt
+      ? Math.max(1000, this.room.phaseEndsAt - Date.now())
+      : null;
+
+    this.room = {
+      ...this.room,
+      phaseEndsAt: null,
+      accusation: {
+        id: `acc_${Date.now()}`,
+        active: true,
+        accuserUid,
+        targetUid,
+        pausedPhase: this.room.phase,
+        pausedRemainingMs,
+        votes: {},
+        localVoterIdx: 0,
+        localReady: false,
+        candidateOrder: [],
+        startedAt: Date.now()
+      }
+    };
+    this.emit();
+  },
+
+  setLocalAccusationReady() {
+    const acc = this.room?.accusation;
+    if (!acc?.active) return;
+
+    this.room = {
+      ...this.room,
+      accusation: {
+        ...acc,
+        localReady: true,
+        candidateOrder: shuffleArray(this.room.playerOrder)
+      }
+    };
+    this.emit();
+  },
+
+  castAccusationVote(votedUid) {
+    const acc = this.room?.accusation;
+    if (!acc?.active) {
+      throw new Error('No hay ninguna acusación activa.');
+    }
+
+    const idx = acc.localVoterIdx ?? 0;
+    const voterUid = this.room.playerOrder[idx];
+    if (!voterUid || !this.room.players[votedUid]) {
+      throw new Error('Voto de acusación no válido.');
+    }
+
+    const votes = { ...(acc.votes || {}), [voterUid]: votedUid };
+    const nextIdx = idx + 1;
+
+    if (nextIdx < this.room.playerOrder.length) {
+      this.room = {
+        ...this.room,
+        accusation: {
+          ...acc,
+          votes,
+          localVoterIdx: nextIdx,
+          localReady: false,
+          candidateOrder: []
+        }
+      };
+      this.emit();
+      return;
+    }
+
+    const targetVotes = Object.values(votes).filter((v) => v === acc.targetUid).length;
+    const approved = targetVotes >= 2;
+    const penalizedUid = approved ? acc.targetUid : acc.accuserUid;
+
+    const updatedPlayers = { ...this.room.players };
+    if (updatedPlayers[penalizedUid]) {
+      updatedPlayers[penalizedUid] = {
+        ...updatedPlayers[penalizedUid],
+        score: (updatedPlayers[penalizedUid].score || 0) - 1
+      };
+    }
+
+    const resumedEndsAt = acc.pausedRemainingMs
+      ? Date.now() + acc.pausedRemainingMs
+      : null;
+
+    this.room = {
+      ...this.room,
+      players: updatedPlayers,
+      phaseEndsAt: resumedEndsAt,
+      accusation: null,
+      lastAccusationResult: {
+        id: acc.id,
+        accuserUid: acc.accuserUid,
+        targetUid: acc.targetUid,
+        penalizedUid,
+        approved,
+        at: Date.now()
+      }
+    };
+    this.emit();
+  },
+
+  resetForRematch() {
+    if (!this.room) return;
+    const updatedPlayers = { ...this.room.players };
+    Object.keys(updatedPlayers).forEach((pUid) => {
+      updatedPlayers[pUid] = {
+        ...updatedPlayers[pUid],
+        score: 0,
+        roleId: null,
+        categoryId: null,
+        stanceId: null,
+        roleHistory: [],
+        categoryHistory: [],
+        stanceHistory: []
+      };
+    });
+
+    this.room = {
+      ...this.room,
+      status: 'playing',
+      phase: 'waiting',
+      round: 0,
+      phaseEndsAt: null,
+      players: updatedPlayers,
+      currentPremise: null,
+      votes: {},
+      localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
+      lastRoundWinner: null,
+      lastRoundVotes: {},
+      accusation: null,
+      lastAccusationResult: null,
+      deck: this.room.deck.map((c) => ({ ...c, used: false }))
+    };
+    this.startRound();
+  },
+
+  // Gestión de mazo local (en sala de configuración o en partida)
+  getActiveDeck() {
+    return this.room ? this.room.deck : this.pendingDeck;
+  },
+
+  setActiveDeck(nextDeck) {
+    if (this.room) {
+      this.room = { ...this.room, deck: nextDeck };
+      this.emit();
+    } else {
+      this.pendingDeck = nextDeck;
+    }
+  },
+
+  addCard(rawText) {
+    const check = Security.validateCardText(rawText);
+    if (!check.valid) throw new Error(check.error);
+
+    const deck = this.getActiveDeck();
+    if (deck.length >= Security.MAX_CARDS) {
+      throw new Error(`El mazo alcanzó el máximo de ${Security.MAX_CARDS} cartas.`);
+    }
+    if (deck.some((c) => c.text.toLowerCase() === check.value.toLowerCase())) {
+      throw new Error('Esa premisa ya existe en el mazo.');
+    }
+
+    const newCard = {
+      id: `card_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      text: check.value,
+      used: false
+    };
+    this.setActiveDeck([...deck, newCard]);
+    return newCard;
+  },
+
+  editCard(cardId, rawNewText) {
+    const check = Security.validateCardText(rawNewText);
+    if (!check.valid) throw new Error(check.error);
+
+    const deck = this.getActiveDeck();
+    if (deck.some((c) => c.id !== cardId && c.text.toLowerCase() === check.value.toLowerCase())) {
+      throw new Error('Ya existe otra carta con ese mismo texto.');
+    }
+    this.setActiveDeck(
+      deck.map((c) => (c.id === cardId ? { ...c, text: check.value } : c))
+    );
+  },
+
+  deleteCard(cardId) {
+    const deck = this.getActiveDeck();
+    if (deck.length <= Security.MIN_CARDS) {
+      throw new Error(`Debe haber al menos ${Security.MIN_CARDS} cartas en el mazo.`);
+    }
+    this.setActiveDeck(deck.filter((c) => c.id !== cardId));
+  },
+
+  async importDeckJSON(file) {
+    if (!file) throw new Error('No se seleccionó ningún archivo.');
+    if (file.size > Security.MAX_FILE_SIZE_BYTES) {
+      throw new Error('El archivo excede el límite permitido de 150 KB.');
+    }
+    const rawText = await file.text();
+    const result = Security.validateAndSanitizeDeckJSON(file.size, rawText);
+    if (!result.valid) throw new Error(result.error);
+    this.setActiveDeck(result.deck);
+    return result.deck.length;
+  }
+};

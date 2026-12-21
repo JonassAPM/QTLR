@@ -32,7 +32,7 @@ function generateRoomCode() {
   return code;
 }
 
-function shuffleArray(arr) {
+export function shuffleArray(arr) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -83,7 +83,7 @@ function pickDistinctPermutation(items, players, playerOrder, historyKey) {
  * - 1 personaje aleatorio de cada clasificación (evitando repetir recientes).
  * - 3 roles de debate distintos: favor, contra, imparcial (cambiando respecto a la ronda anterior).
  */
-function assignRoundIdentities(players, playerOrder) {
+export function assignRoundIdentities(players, playerOrder) {
   const assignedCategories = pickDistinctPermutation(
     CATEGORY_IDS,
     players,

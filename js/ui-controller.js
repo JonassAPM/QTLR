@@ -13,6 +13,7 @@ import {
 import { AudioFX } from './audio-fx.js';
 import { DeckManager } from './deck-manager.js';
 import { GameEngine } from './game-engine.js';
+import { LocalEngine } from './local-engine.js';
 
 const CIRCUMFERENCE = 2 * Math.PI * 24; // r=24 -> ~150.8
 
@@ -29,7 +30,9 @@ const state = {
   lastAccusationId: null,
   lastAccusationResultId: null,
   lastPremiseAnimKey: null,
-  editingCardId: null
+  editingCardId: null,
+  lobbyMode: 'multiplayer',
+  localActivePlayerUid: 'local_p1'
 };
 
 const dom = {
@@ -63,6 +66,20 @@ const dom = {
   btnCreateRoom: document.getElementById('btn-create-room'),
   btnJoinRoom: document.getElementById('btn-join-room'),
   btnOpenRules: document.getElementById('btn-open-rules'),
+  tabModeMultiplayer: document.getElementById('tab-mode-multiplayer'),
+  tabModeLocal: document.getElementById('tab-mode-local'),
+  panelMultiplayer: document.getElementById('panel-multiplayer'),
+  panelLocal: document.getElementById('panel-local'),
+  inputLocalP1: document.getElementById('input-local-p1'),
+  inputLocalP2: document.getElementById('input-local-p2'),
+  inputLocalP3: document.getElementById('input-local-p3'),
+  selectLocalRounds: document.getElementById('select-local-rounds'),
+  inputLocalCustomRounds: document.getElementById('input-local-custom-rounds'),
+  selectLocalDuration: document.getElementById('select-local-duration'),
+  localDeckCount: document.getElementById('local-deck-count'),
+  btnOpenDeckLocal: document.getElementById('btn-open-deck-local'),
+  btnStartLocalGame: document.getElementById('btn-start-local-game'),
+  localPlayerSwitcher: document.getElementById('local-player-switcher'),
 
   // Waiting
   waitingLayout: document.querySelector('.waiting-layout'),
@@ -288,7 +305,7 @@ function updateAudioUI() {
 
 function renderWaitingView(room) {
   const myUid = GameEngine.getCurrentUid();
-  const isHost = room.hostUid === myUid;
+  const isHost = room.isLocal ? true : room.hostUid === myUid;
   const isSpectator = Boolean(room.spectators?.[myUid]);
   const order = room.playerOrder || [];
   const spectatorCount = Object.keys(room.spectators || {}).length;
@@ -437,12 +454,38 @@ function renderWaitingView(room) {
 }
 
 function renderGameView(room) {
-  const myUid = GameEngine.getCurrentUid();
-  const isHost = room.hostUid === myUid;
-  const isSpectator = Boolean(room.spectators?.[myUid]);
+  const isLocal = Boolean(room.isLocal);
   const order = room.playerOrder || [];
+  const myUid = isLocal
+    ? room.players?.[state.localActivePlayerUid]
+      ? state.localActivePlayerUid
+      : order[0]
+    : GameEngine.getCurrentUid();
+  const isHost = isLocal ? true : room.hostUid === myUid;
+  const isSpectator = isLocal ? false : Boolean(room.spectators?.[myUid]);
   const deck = room.deck || [];
   const remainingCards = deck.filter((c) => !c.used).length;
+
+  if (dom.localPlayerSwitcher) {
+    dom.localPlayerSwitcher.classList.toggle('hidden', !isLocal);
+    if (isLocal) {
+      const switchBtns = order.map((uid) => {
+        const p = room.players[uid];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className =
+          uid === myUid ? 'local-switch-btn active' : 'local-switch-btn';
+        btn.textContent = p?.name || 'Jugador';
+        btn.addEventListener('click', () => {
+          AudioFX.playClick();
+          state.localActivePlayerUid = uid;
+          renderGameView(state.roomData);
+        });
+        return btn;
+      });
+      dom.localPlayerSwitcher.replaceChildren(...switchBtns);
+    }
+  }
 
   const totalQ = Math.min(room.totalRounds || 10, deck.length || 10);
   dom.hudRoundLabel.textContent = isSpectator
@@ -627,7 +670,11 @@ function onPhaseEntered(room, isHost) {
 
     if (isHost) {
       state.hostPhaseTimeout = setTimeout(() => {
-        GameEngine.advancePhase(room.roomId, 'dealing', 'premise', 5000);
+        if (room.isLocal) {
+          LocalEngine.advancePhase('dealing', 'premise', 5000);
+        } else {
+          GameEngine.advancePhase(room.roomId, 'dealing', 'premise', 5000);
+        }
       }, 4000);
     }
     return;
@@ -653,7 +700,11 @@ function onPhaseEntered(room, isHost) {
       state.hostPhaseTimeout = setTimeout(() => {
         const durationMs =
           room.debateDuration > 0 ? room.debateDuration * 1000 : null;
-        GameEngine.advancePhase(room.roomId, 'premise', 'debate', durationMs);
+        if (room.isLocal) {
+          LocalEngine.advancePhase('premise', 'debate', durationMs);
+        } else {
+          GameEngine.advancePhase(room.roomId, 'premise', 'debate', durationMs);
+        }
       }, remaining);
     }
     return;
@@ -669,7 +720,11 @@ function onPhaseEntered(room, isHost) {
       dom.timerContainer.classList.remove('hidden');
       startCountdownTimer(room.debateDuration, room.phaseEndsAt, () => {
         if (isHost) {
-          GameEngine.advancePhase(room.roomId, 'debate', 'voting', null);
+          if (room.isLocal) {
+            LocalEngine.advancePhase('debate', 'voting', null);
+          } else {
+            GameEngine.advancePhase(room.roomId, 'debate', 'voting', null);
+          }
         }
       });
     }
@@ -731,9 +786,10 @@ function startCountdownTimer(totalSeconds, endsAt, onComplete) {
 }
 
 function renderActionPanel(room) {
-  const myUid = GameEngine.getCurrentUid();
-  const isHost = room.hostUid === myUid;
-  const isSpectator = Boolean(room.spectators?.[myUid]);
+  const isLocal = Boolean(room.isLocal);
+  const myUid = isLocal ? room.hostUid : GameEngine.getCurrentUid();
+  const isHost = isLocal ? true : room.hostUid === myUid;
+  const isSpectator = isLocal ? false : Boolean(room.spectators?.[myUid]);
 
   if (room.phase !== 'voting' && room.phase !== 'verdict') {
     dom.modalAction.classList.add('hidden');
@@ -741,6 +797,118 @@ function renderActionPanel(room) {
   }
 
   dom.modalAction.classList.remove('hidden');
+
+  if (room.phase === 'voting' && isLocal) {
+    const order = room.playerOrder || [];
+    const lv = room.localVoting || { voterIdx: 0, ready: false, candidateOrder: [] };
+    const votesCount = Object.keys(room.votes || {}).length;
+
+    const progressTrack = document.createElement('div');
+    progressTrack.className = 'vote-progress-track';
+    const progressFill = document.createElement('div');
+    progressFill.className = 'vote-progress-fill';
+    const pct = Math.min(100, Math.round((votesCount / order.length) * 100));
+    progressFill.style.width = `${pct}%`;
+    progressTrack.appendChild(progressFill);
+
+    if (lv.voterIdx >= order.length) {
+      const title = document.createElement('h3');
+      title.id = 'modal-action-title';
+      title.className = 'modal-title';
+      title.textContent = '¡Todos los votos están listos!';
+
+      const subtitle = document.createElement('p');
+      subtitle.className = 'hero-subtitle';
+      subtitle.textContent = 'Reúnanse alrededor de la pantalla para descubrir quién ganó.';
+
+      const revealBtn = document.createElement('button');
+      revealBtn.type = 'button';
+      revealBtn.className = 'btn btn-primary btn-full';
+      revealBtn.textContent = 'Revelar';
+      revealBtn.addEventListener('click', () => {
+        AudioFX.playClick();
+        LocalEngine.revealVerdict();
+      });
+
+      dom.actionPanel.replaceChildren(title, subtitle, progressTrack, revealBtn);
+      return;
+    }
+
+    const voterUid = order[lv.voterIdx];
+    const voter = room.players[voterUid];
+
+    if (!lv.ready) {
+      const title = document.createElement('h3');
+      title.id = 'modal-action-title';
+      title.className = 'modal-title';
+      title.textContent = `Turno de ${voter?.name || 'Jugador'}`;
+
+      const subtitle = document.createElement('p');
+      subtitle.className = 'hero-subtitle';
+      subtitle.textContent = `¿Listo para votar? Pasa el teléfono a ${voter?.name || 'este jugador'} (${votesCount}/3 listos).`;
+
+      const readyBtn = document.createElement('button');
+      readyBtn.type = 'button';
+      readyBtn.className = 'btn btn-primary btn-full';
+      readyBtn.textContent = 'Continuar';
+      readyBtn.addEventListener('click', () => {
+        AudioFX.playClick();
+        LocalEngine.setLocalVoteReady();
+      });
+
+      dom.actionPanel.replaceChildren(title, subtitle, progressTrack, readyBtn);
+      return;
+    }
+
+    const title = document.createElement('h3');
+    title.id = 'modal-action-title';
+    title.className = 'modal-title';
+    title.textContent = `Voto secreto de ${voter?.name || 'Jugador'}`;
+
+    const subtitle = document.createElement('p');
+    subtitle.className = 'hero-subtitle';
+    subtitle.textContent = 'Elige quién defendió mejor su papel (orden aleatorio):';
+
+    const grid = document.createElement('div');
+    grid.className = 'vote-options-grid';
+
+    const candidates = (lv.candidateOrder || []).filter((uid) => uid !== voterUid);
+    candidates.forEach((targetUid) => {
+      const targetPlayer = room.players[targetUid];
+      const role = targetPlayer?.roleId ? CHARACTERS[targetPlayer.roleId] : null;
+      const stance = targetPlayer?.stanceId ? DEBATE_ROLES[targetPlayer.stanceId] : null;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'vote-candidate-btn';
+
+      const nameEl = document.createElement('strong');
+      nameEl.textContent = targetPlayer?.name || 'Jugador';
+
+      const roleEl = document.createElement('span');
+      roleEl.className = 'form-label';
+      roleEl.textContent = role
+        ? stance
+          ? `${role.title} · ${stance.label}`
+          : role.title
+        : '';
+
+      btn.append(nameEl, roleEl);
+      btn.addEventListener('click', () => {
+        try {
+          AudioFX.playVote();
+          LocalEngine.castVote(targetUid);
+        } catch (err) {
+          AudioFX.playError();
+          showToast(err.message, 'error');
+        }
+      });
+      grid.appendChild(btn);
+    });
+
+    dom.actionPanel.replaceChildren(title, subtitle, progressTrack, grid);
+    return;
+  }
 
   if (room.phase === 'voting') {
     const votes = room.votes || {};
@@ -878,7 +1046,11 @@ function renderActionPanel(room) {
       AudioFX.playClick();
       nextBtn.disabled = true;
       try {
-        await GameEngine.startRound(room.roomId);
+        if (room.isLocal) {
+          LocalEngine.startRound();
+        } else {
+          await GameEngine.startRound(room.roomId);
+        }
       } catch (err) {
         AudioFX.playError();
         showToast(err.message, 'error');
@@ -939,6 +1111,58 @@ function renderAccusationOverlay(room) {
   const expected = (room.playerOrder || []).length;
   dom.accusationProgress.textContent = `${votesCount}/${expected} votos listos...`;
 
+  if (room.isLocal) {
+    const voterIdx = acc.localVoterIdx ?? 0;
+    const voterUid = (room.playerOrder || [])[voterIdx];
+    const voter = room.players?.[voterUid];
+
+    if (!acc.localReady) {
+      const info = document.createElement('p');
+      info.className = 'hero-subtitle';
+      info.textContent = `Turno de ${voter?.name || 'Jugador'} · ¿Listo para votar la acusación?`;
+
+      const readyBtn = document.createElement('button');
+      readyBtn.type = 'button';
+      readyBtn.className = 'btn btn-primary btn-full';
+      readyBtn.textContent = 'Continuar';
+      readyBtn.addEventListener('click', () => {
+        AudioFX.playClick();
+        LocalEngine.setLocalAccusationReady();
+      });
+      dom.accusationOptions.replaceChildren(info, readyBtn);
+      return;
+    }
+
+    const order = acc.candidateOrder?.length ? acc.candidateOrder : (room.playerOrder || []);
+    const buttons = order.map((uid) => {
+      const p = room.players[uid];
+      const role = p?.roleId ? CHARACTERS[p.roleId] : null;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'vote-candidate-btn';
+
+      const nameEl = document.createElement('strong');
+      nameEl.textContent = uid === acc.targetUid ? `${p.name} · Acusado` : p.name;
+
+      const roleEl = document.createElement('span');
+      roleEl.className = 'form-label';
+      roleEl.textContent = role ? role.title : '';
+
+      btn.append(nameEl, roleEl);
+      btn.addEventListener('click', () => {
+        try {
+          AudioFX.playVote();
+          LocalEngine.castAccusationVote(uid);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+      return btn;
+    });
+    dom.accusationOptions.replaceChildren(...buttons);
+    return;
+  }
+
   const isPlayer = Boolean(room.players?.[myUid]);
   const myVote = votes[myUid];
 
@@ -998,7 +1222,7 @@ function renderGameOverView(room) {
   setTimeout(() => celebrateBurst(50), 450);
 
   const myUid = GameEngine.getCurrentUid();
-  const isHost = room.hostUid === myUid;
+  const isHost = room.isLocal ? true : room.hostUid === myUid;
 
   const sortedPlayers = (room.playerOrder || [])
     .map((uid) => room.players[uid])
@@ -1032,7 +1256,12 @@ function renderGameOverView(room) {
 }
 
 function renderDeckModalList() {
-  const deck = state.roomData?.deck || [];
+  const deck = state.roomData
+    ? state.roomData.deck || []
+    : LocalEngine.getActiveDeck();
+  if (dom.localDeckCount) {
+    dom.localDeckCount.textContent = String(deck.length);
+  }
   const items = deck.map((card) => {
     const row = document.createElement('div');
     row.className = card.used ? 'deck-item used' : 'deck-item';
@@ -1060,7 +1289,12 @@ function renderDeckModalList() {
     delBtn.textContent = 'Borrar';
     delBtn.addEventListener('click', async () => {
       try {
-        await DeckManager.deleteCard(state.roomId, card.id);
+        if (!state.roomData || state.roomData.isLocal) {
+          LocalEngine.deleteCard(card.id);
+          renderDeckModalList();
+        } else {
+          await DeckManager.deleteCard(state.roomId, card.id);
+        }
         showToast('Carta eliminada', 'info');
       } catch (err) {
         showToast(err.message, 'error');
@@ -1134,15 +1368,19 @@ function enterRoom(roomId) {
 function exitToLobby(notice = null) {
   clearTimers();
   GameEngine.stopListening();
+  LocalEngine.stop();
   AudioFX.setMusicMode('menu');
   state.roomId = null;
   state.roomData = null;
   state.lastPhaseKey = null;
   state.lastScores = {};
+  state.localActivePlayerUid = 'local_p1';
   dom.btnRoomPill.classList.add('hidden');
   dom.modalAction.classList.add('hidden');
   dom.modalDeck.classList.add('hidden');
   dom.modalEditCard.classList.add('hidden');
+  dom.modalAccusation.classList.add('hidden');
+  dom.modalAccusePick.classList.add('hidden');
   switchView('lobby');
   if (notice) showToast(notice, 'info');
 }
@@ -1331,13 +1569,21 @@ function bindEvents() {
 
   dom.btnGoVoting.addEventListener('click', () => {
     AudioFX.playClick();
-    GameEngine.advancePhase(state.roomId, 'debate', 'voting', null);
+    if (state.roomData?.isLocal) {
+      LocalEngine.advancePhase('debate', 'voting', null);
+    } else {
+      GameEngine.advancePhase(state.roomId, 'debate', 'voting', null);
+    }
   });
 
   dom.btnPlayAgain.addEventListener('click', async () => {
     AudioFX.playClick();
     try {
-      await GameEngine.resetForRematch(state.roomId);
+      if (state.roomData?.isLocal) {
+        LocalEngine.resetForRematch();
+      } else {
+        await GameEngine.resetForRematch(state.roomId);
+      }
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -1345,9 +1591,86 @@ function bindEvents() {
 
   dom.btnBackLobby.addEventListener('click', async () => {
     AudioFX.playClick();
+    const isLocal = Boolean(state.roomData?.isLocal);
     const id = state.roomId;
     exitToLobby();
-    await GameEngine.leaveRoom(id);
+    if (!isLocal && id) {
+      await GameEngine.leaveRoom(id);
+    }
+  });
+
+  // Pestañas Multijugador / Local en el Lobby
+  const switchLobbyTab = (mode) => {
+    AudioFX.playClick();
+    state.lobbyMode = mode;
+    const isLocal = mode === 'local';
+    dom.tabModeMultiplayer?.classList.toggle('active', !isLocal);
+    dom.tabModeLocal?.classList.toggle('active', isLocal);
+    dom.tabModeMultiplayer?.setAttribute('aria-selected', String(!isLocal));
+    dom.tabModeLocal?.setAttribute('aria-selected', String(isLocal));
+    dom.panelMultiplayer?.classList.toggle('hidden', isLocal);
+    dom.panelLocal?.classList.toggle('hidden', !isLocal);
+    if (isLocal && dom.localDeckCount) {
+      dom.localDeckCount.textContent = String(LocalEngine.getPendingDeck().length);
+    }
+  };
+  dom.tabModeMultiplayer?.addEventListener('click', () => switchLobbyTab('multiplayer'));
+  dom.tabModeLocal?.addEventListener('click', () => switchLobbyTab('local'));
+
+  dom.selectLocalRounds?.addEventListener('change', () => {
+    const isCustom = dom.selectLocalRounds.value === 'custom';
+    dom.inputLocalCustomRounds?.classList.toggle('hidden', !isCustom);
+    if (isCustom && !dom.inputLocalCustomRounds.value) {
+      dom.inputLocalCustomRounds.value = '10';
+    }
+  });
+
+  dom.btnStartLocalGame?.addEventListener('click', () => {
+    AudioFX.playMatchStart();
+    try {
+      const deckLen = LocalEngine.getPendingDeck().length || 86;
+      const rounds =
+        dom.selectLocalRounds.value === 'custom'
+          ? Math.max(1, Math.min(deckLen, Math.floor(Number(dom.inputLocalCustomRounds.value) || 10)))
+          : Math.min(deckLen, Number(dom.selectLocalRounds.value) || 10);
+
+      state.roomId = 'LOCAL';
+      state.lastPhaseKey = null;
+      state.lastScores = {};
+      state.localActivePlayerUid = 'local_p1';
+
+      LocalEngine.subscribe((roomData) => {
+        state.roomData = roomData;
+        AudioFX.setMusicMode(roomData.status === 'playing' ? 'game' : 'menu');
+        dom.btnRoomPill.classList.add('hidden');
+
+        if (roomData.status === 'gameover') {
+          dom.modalAction.classList.add('hidden');
+          switchView('gameover');
+          renderGameOverView(roomData);
+        } else {
+          switchView('game');
+          renderGameView(roomData);
+        }
+
+        if (!dom.modalDeck.classList.contains('hidden')) {
+          renderDeckModalList();
+        }
+      });
+
+      LocalEngine.createLocalMatch(
+        [
+          dom.inputLocalP1.value,
+          dom.inputLocalP2.value,
+          dom.inputLocalP3.value
+        ],
+        rounds,
+        dom.selectLocalDuration.value
+      );
+    } catch (err) {
+      AudioFX.playError();
+      showToast(err.message, 'error');
+    }
   });
 
   // Gestor de Mazos
@@ -1359,17 +1682,23 @@ function bindEvents() {
 
   dom.btnOpenDeckWaiting.addEventListener('click', openDeckModal);
   dom.btnOpenDeckGame.addEventListener('click', openDeckModal);
+  dom.btnOpenDeckLocal?.addEventListener('click', openDeckModal);
   dom.btnCloseDeckModal.addEventListener('click', () => {
     dom.modalDeck.classList.add('hidden');
   });
 
   dom.btnAddCard.addEventListener('click', async () => {
     try {
-      await DeckManager.addCard(
-        state.roomId,
-        dom.inputNewCard.value,
-        state.roomData?.deck || []
-      );
+      if (!state.roomData || state.roomData.isLocal) {
+        LocalEngine.addCard(dom.inputNewCard.value);
+        renderDeckModalList();
+      } else {
+        await DeckManager.addCard(
+          state.roomId,
+          dom.inputNewCard.value,
+          state.roomData?.deck || []
+        );
+      }
       dom.inputNewCard.value = '';
       showToast('Carta añadida al bar', 'success');
     } catch (err) {
@@ -1378,7 +1707,10 @@ function bindEvents() {
   });
 
   dom.btnExportDeck.addEventListener('click', () => {
-    DeckManager.exportDeckJSON(state.roomData?.deck || []);
+    const deck = state.roomData
+      ? state.roomData.deck || []
+      : LocalEngine.getActiveDeck();
+    DeckManager.exportDeckJSON(deck);
     showToast('Mazo exportado correctamente', 'success');
   });
 
@@ -1387,7 +1719,13 @@ function bindEvents() {
     e.target.value = '';
     if (!file) return;
     try {
-      const count = await DeckManager.importDeckJSON(state.roomId, file);
+      let count;
+      if (!state.roomData || state.roomData.isLocal) {
+        count = await LocalEngine.importDeckJSON(file);
+        renderDeckModalList();
+      } else {
+        count = await DeckManager.importDeckJSON(state.roomId, file);
+      }
       showToast(`Mazo importado · ${count} cartas`, 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -1401,11 +1739,16 @@ function bindEvents() {
   dom.btnSaveEditCard.addEventListener('click', async () => {
     if (!state.editingCardId) return;
     try {
-      await DeckManager.editCard(
-        state.roomId,
-        state.editingCardId,
-        dom.inputEditCardText.value
-      );
+      if (!state.roomData || state.roomData.isLocal) {
+        LocalEngine.editCard(state.editingCardId, dom.inputEditCardText.value);
+        renderDeckModalList();
+      } else {
+        await DeckManager.editCard(
+          state.roomId,
+          state.editingCardId,
+          dom.inputEditCardText.value
+        );
+      }
       dom.modalEditCard.classList.add('hidden');
       showToast('Carta actualizada', 'success');
     } catch (err) {
@@ -1431,10 +1774,68 @@ function bindEvents() {
   // Penalización: elegir a quién acusar
   dom.btnOpenPenalty?.addEventListener('click', () => {
     const room = state.roomData;
-    const myUid = GameEngine.getCurrentUid();
-    if (!room || !myUid || room.accusation?.active) return;
+    if (!room || room.accusation?.active) return;
 
     AudioFX.playClick();
+    if (room.isLocal) {
+      const order = room.playerOrder || [];
+      let selectedAccuser = state.localActivePlayerUid || order[0];
+
+      const renderLocalAccusePick = () => {
+        const accuserRow = document.createElement('div');
+        accuserRow.className = 'local-accuser-row';
+        order.forEach((uid) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className =
+            uid === selectedAccuser ? 'local-switch-btn active' : 'local-switch-btn';
+          b.textContent = `Acusa: ${room.players[uid]?.name}`;
+          b.addEventListener('click', () => {
+            AudioFX.playClick();
+            selectedAccuser = uid;
+            renderLocalAccusePick();
+          });
+          accuserRow.appendChild(b);
+        });
+
+        const targets = order.filter((uid) => uid !== selectedAccuser);
+        const buttons = targets.map((targetUid) => {
+          const targetPlayer = room.players?.[targetUid];
+          const role = targetPlayer?.roleId ? CHARACTERS[targetPlayer.roleId] : null;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'vote-candidate-btn';
+
+          const nameEl = document.createElement('strong');
+          nameEl.textContent = targetPlayer?.name || 'Jugador';
+          const roleEl = document.createElement('span');
+          roleEl.className = 'form-label';
+          roleEl.textContent = role ? role.title : '';
+
+          btn.append(nameEl, roleEl);
+          btn.addEventListener('click', () => {
+            try {
+              AudioFX.playError();
+              dom.modalAccusePick.classList.add('hidden');
+              LocalEngine.startAccusation(selectedAccuser, targetUid);
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+          return btn;
+        });
+
+        dom.accusePickList.replaceChildren(accuserRow, ...buttons);
+      };
+
+      renderLocalAccusePick();
+      dom.modalAccusePick.classList.remove('hidden');
+      return;
+    }
+
+    const myUid = GameEngine.getCurrentUid();
+    if (!myUid) return;
+
     const candidates = (room.playerOrder || []).filter((uid) => uid !== myUid);
     const buttons = candidates.map((targetUid) => {
       const targetPlayer = room.players?.[targetUid];

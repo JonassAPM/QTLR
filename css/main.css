@@ -512,6 +512,111 @@ body {
 /* ==========================================================================
    VISTA 1: LOBBY
    ========================================================================== */
+.lobby-tabs-shell {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.lobby-tabs-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+  padding-left: 0.65rem;
+}
+
+.lobby-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 0.58rem 1.15rem;
+  border-radius: 12px 12px 0 0;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.lobby-tab:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.lobby-tab.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  border-top: 2px solid var(--accent-red);
+  margin-bottom: -1px;
+  padding-bottom: calc(0.58rem + 1px);
+  z-index: 2;
+}
+
+.lobby-tabbed-card {
+  position: relative;
+  z-index: 1;
+}
+
+.lobby-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.local-players-inputs {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+.local-deck-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+}
+
+.local-player-switcher {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.local-accuser-row {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
+}
+
+.local-switch-btn {
+  flex: 1;
+  min-width: 80px;
+  padding: 0.38rem 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.local-switch-btn.active {
+  background: var(--accent-red-dim);
+  border-color: rgba(220, 38, 38, 0.6);
+  color: var(--text-primary);
+}
+
 .lobby-grid {
   max-width: 520px;
   margin: 0 auto;
