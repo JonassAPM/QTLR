@@ -471,13 +471,15 @@ body {
 }
 
 .btn-danger {
-  background: var(--accent-red-dim);
-  color: #fca5a5;
-  border-color: rgba(220, 38, 38, 0.35);
+  background: var(--accent-red);
+  color: var(--text-primary);
+  border-color: transparent;
+  box-shadow: 0 8px 22px -8px rgba(220, 38, 38, 0.55);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: var(--accent-red);
+  background: var(--accent-red-bright);
+  box-shadow: var(--glow-red);
   color: #fff;
 }
 
@@ -618,9 +620,9 @@ body {
 }
 
 .local-switch-btn.active {
-  background: var(--accent-red-dim);
-  border-color: rgba(220, 38, 38, 0.6);
-  color: var(--text-primary);
+  background: var(--accent-red);
+  border-color: transparent;
+  color: #ffffff;
 }
 
 .lobby-grid {

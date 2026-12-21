@@ -517,6 +517,44 @@
   transform: translateY(1px) scale(0.97);
 }
 
+/* Botones de votación y acusación con entrada escalonada */
+.vote-candidate-btn {
+  animation: emergeUp 0.32s var(--ease-spring) backwards;
+}
+.vote-candidate-btn:nth-child(2) { animation-delay: 0.06s; }
+.vote-candidate-btn:nth-child(3) { animation-delay: 0.12s; }
+
+.vote-progress-fill {
+  transition: width 0.4s var(--ease-smooth);
+}
+
+/* Chips de votantes y sala */
+.voter-chip {
+  animation: seatPop 0.32s var(--ease-spring) backwards;
+}
+
+.room-pill:not(.hidden) {
+  animation: emergePop 0.32s var(--ease-spring) both;
+}
+
+/* Hover vivo en tarjetas y mazo */
+.table-player-card:hover {
+  transform: translateY(-2px);
+}
+
+.deck-item {
+  transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.deck-item:hover {
+  transform: translateX(3px);
+  border-color: var(--border-medium);
+}
+
+.hud-phase-badge {
+  transition: background 0.25s ease, color 0.25s ease, transform 0.25s var(--ease-spring);
+}
+
 /* Respetar preferencia de movimiento reducido */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
