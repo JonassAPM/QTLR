@@ -1774,9 +1774,8 @@ function bindEvents() {
     }
   });
 
-  // Pestañas Multijugador / Local en el Lobby con fade-out + despliegue suave de altura
-  let tabHeightTimer = null;
-  let tabFadeTimer = null;
+  // Pestañas Multijugador / Local en el Lobby con animación WAAPI garantizada
+  let activeTabAnim = null;
   const switchLobbyTab = (mode) => {
     if (state.lobbyMode === mode) return;
     AudioFX.playClick();
@@ -1787,14 +1786,12 @@ function bindEvents() {
     const outgoingPanel = isLocal ? dom.panelMultiplayer : dom.panelLocal;
     const incomingPanel = isLocal ? dom.panelLocal : dom.panelMultiplayer;
 
-    if (tabHeightTimer) {
-      clearTimeout(tabHeightTimer);
-      tabHeightTimer = null;
+    if (activeTabAnim) {
+      activeTabAnim.cancel();
+      activeTabAnim = null;
     }
-    if (tabFadeTimer) {
-      clearTimeout(tabFadeTimer);
-      tabFadeTimer = null;
-    }
+
+    const startHeight = card ? card.getBoundingClientRect().height : 0;
 
     dom.tabModeMultiplayer?.classList.toggle('active', !isLocal);
     dom.tabModeLocal?.classList.toggle('active', isLocal);
@@ -1805,45 +1802,34 @@ function bindEvents() {
       dom.localDeckCount.textContent = String(LocalEngine.getPendingDeck().length);
     }
 
-    const startHeight = card ? card.getBoundingClientRect().height : 0;
-    if (card && startHeight > 0) {
-      card.style.transition = 'none';
-      card.style.height = `${startHeight}px`;
+    outgoingPanel?.classList.add('hidden');
+    incomingPanel?.classList.remove('hidden');
+
+    if (card && card.animate && startHeight > 0) {
+      const endHeight = card.getBoundingClientRect().height;
+      activeTabAnim = card.animate(
+        [{ height: `${startHeight}px` }, { height: `${endHeight}px` }],
+        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+      activeTabAnim.onfinish = () => {
+        activeTabAnim = null;
+      };
     }
 
-    outgoingPanel?.classList.add('is-fading-out');
-    tabFadeTimer = setTimeout(() => {
-      outgoingPanel?.classList.remove('is-fading-out');
-      outgoingPanel?.classList.add('hidden');
-      incomingPanel?.classList.remove('hidden');
-
-      if (card && startHeight > 0) {
-        card.style.height = 'auto';
-        const endHeight = card.getBoundingClientRect().height;
-        card.style.height = `${startHeight}px`;
-        void card.offsetHeight;
-        card.style.transition = '';
-        card.style.height = `${endHeight}px`;
-
-        const cleanup = () => {
-          card.style.height = '';
-          tabHeightTimer = null;
-        };
-        const onDone = (e) => {
-          if (e.target === card && e.propertyName === 'height') {
-            card.removeEventListener('transitionend', onDone);
-            if (tabHeightTimer) clearTimeout(tabHeightTimer);
-            cleanup();
-          }
-        };
-        card.addEventListener('transitionend', onDone);
-        tabHeightTimer = setTimeout(() => {
-          card.removeEventListener('transitionend', onDone);
-          cleanup();
-        }, 420);
-      }
-      tabFadeTimer = null;
-    }, 130);
+    if (incomingPanel && incomingPanel.animate) {
+      incomingPanel.animate(
+        [
+          { opacity: 0, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ],
+        {
+          duration: 280,
+          delay: 40,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'backwards'
+        }
+      );
+    }
   };
   dom.tabModeMultiplayer?.addEventListener('click', () => switchLobbyTab('multiplayer'));
   dom.tabModeLocal?.addEventListener('click', () => switchLobbyTab('local'));

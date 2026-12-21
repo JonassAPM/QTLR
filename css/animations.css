@@ -1,38 +1,38 @@
 /* ==========================================================================
    Animaciones 3D, Transiciones de Fase y Micro-interacciones
-   ¿Quién sale vivo del bar?
+   ¿Quién tiene la razón?
    ========================================================================== */
 
 /* Transición de vistas SPA */
-@keyframes viewFadeIn {
+@keyframes viewIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
-@keyframes viewFadeOut {
+@keyframes viewOut {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
   to {
     opacity: 0;
-    transform: translateY(-8px) scale(0.99);
+    transform: translateY(-8px);
   }
 }
 
 .view.active {
-  animation: viewFadeIn 0.34s var(--ease-smooth) forwards;
+  animation: viewIn 0.3s var(--ease-smooth) both;
 }
 
 .view.is-leaving {
   display: block;
-  animation: viewFadeOut 0.18s var(--ease-smooth) forwards;
+  animation: viewOut 0.17s var(--ease-smooth) forwards;
   pointer-events: none;
 }
 
@@ -80,20 +80,20 @@
   animation: cardDealShake 0.45s ease-in-out 2;
 }
 
-/* Entrada dramática de la Premisa Central */
+/* Entrada de la Premisa Central */
 @keyframes premiseDrop {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(-24px) scale(0.94);
+    transform: translateY(-14px) scale(0.97);
   }
-  100% {
+  to {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
 }
 
 .animate-premise-drop {
-  animation: premiseDrop 0.6s var(--ease-spring) forwards;
+  animation: premiseDrop 0.45s var(--ease-smooth) both;
 }
 
 /* Pulso de alerta en los últimos 10 segundos */
@@ -112,377 +112,123 @@
   animation: timerPulse 0.9s ease-in-out infinite;
 }
 
-/* Sello de Voto Registrado */
-@keyframes stampIn {
+/* Sello al emitir voto */
+@keyframes voteStampSlam {
   0% {
     opacity: 0;
-    transform: scale(1.8) rotate(-14deg);
+    transform: scale(2.1) rotate(-14deg);
   }
   70% {
     opacity: 1;
-    transform: scale(0.95) rotate(-5deg);
+    transform: scale(0.94) rotate(-3deg);
   }
   100% {
     opacity: 1;
-    transform: scale(1) rotate(-6deg);
+    transform: scale(1) rotate(-4deg);
   }
 }
 
 .vote-stamp {
-  animation: stampIn 0.35s var(--ease-spring) forwards;
+  animation: voteStampSlam 0.35s var(--ease-spring) forwards;
 }
 
-/* Destello carmesí/blanco de ganador */
-@keyframes winnerGlow {
-  0%, 100% {
-    box-shadow: 0 0 0 1px var(--accent-red), var(--glow-red);
-  }
-  50% {
-    box-shadow: 0 0 0 2px var(--accent-white), 0 0 38px rgba(220, 38, 38, 0.55);
-  }
-}
-
-.winner-highlight {
-  animation: winnerGlow 1.6s ease-in-out infinite;
-}
-
-/* Revelación secuencial de votos */
-@keyframes voteRevealSlide {
+/* Revelación de votos en veredicto */
+@keyframes voteReveal {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.96);
+    transform: translateX(-10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateX(0);
   }
 }
 
 .vote-reveal-item {
   opacity: 0;
-  animation: voteRevealSlide 0.45s var(--ease-spring) forwards;
+  animation: voteReveal 0.35s var(--ease-smooth) forwards;
 }
 
-/* Iluminación de asiento en el bar */
-@keyframes seatJoin {
-  0% {
-    transform: scale(0.95);
-    opacity: 0.6;
-  }
-  60% {
-    transform: scale(1.02);
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-.seat-occupied {
-  animation: seatJoin 0.4s var(--ease-spring) forwards;
-}
-
-/* Toast entrada/salida */
-@keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.toast-item {
-  animation: toastIn 0.3s var(--ease-spring) forwards;
-}
-
-/* Entrada con rebote para modales flotantes */
-@keyframes modalPopIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.92) translateY(14px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-.modal-backdrop:not(.hidden) .modal-panel {
-  animation: modalPopIn 0.32s var(--ease-spring) forwards;
-}
-
-/* Entrada escalonada de tarjetas en mesa */
-@keyframes cardSlideUp {
-  0% {
-    opacity: 0;
-    transform: translateY(14px) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.table-player-card {
-  animation: cardSlideUp 0.4s var(--ease-spring) backwards;
-}
-.table-player-card:nth-child(2) { animation-delay: 0.07s; }
-.table-player-card:nth-child(3) { animation-delay: 0.14s; }
-
-/* Pulso sutil en la premisa durante el debate */
-@keyframes premiseAmbient {
-  0%, 100% {
-    box-shadow: var(--shadow-card);
-  }
-  50% {
-    box-shadow: var(--shadow-card), 0 0 26px -8px rgba(220, 38, 38, 0.28);
-  }
-}
-
-.premise-card {
-  animation: premiseAmbient 4s ease-in-out infinite;
-}
-
-/* Micro-rebote en botones al presionar */
-.btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-}
-.btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-/* Destello y rebote al subir puntos */
+/* Pop en marcador al ganar punto */
 @keyframes scorePop {
   0% { transform: scale(1); }
-  40% { transform: scale(1.18); box-shadow: 0 0 18px rgba(16, 185, 129, 0.55); border-color: var(--accent-emerald); }
+  45% { transform: scale(1.22); color: var(--accent-white); }
   100% { transform: scale(1); }
 }
 
-.score-chip.score-pop {
-  animation: scorePop 0.65s var(--ease-spring) forwards;
-}
-
-/* Pulso urgente en los últimos 10 segundos */
-@keyframes premiseUrgentPulse {
-  0%, 100% { border-color: var(--border-medium); }
-  50% { border-color: var(--accent-red); box-shadow: var(--shadow-card), 0 0 28px -6px rgba(220, 38, 38, 0.55); }
-}
-
-.premise-card.urgent {
-  animation: premiseUrgentPulse 0.85s ease-in-out infinite;
-}
-
-/* Destello diagonal al revelar tu personaje */
-@keyframes roleShineSweep {
-  0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
-  35% { opacity: 0.45; }
-  100% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
-}
-
-.role-card-front.role-shine::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  pointer-events: none;
-  animation: roleShineSweep 0.85s ease-out forwards;
+.score-pop {
+  animation: scorePop 0.45s var(--ease-spring);
 }
 
 /* Sacudida en empate */
 @keyframes tieShake {
   0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-7px); }
-  40% { transform: translateX(7px); }
-  60% { transform: translateX(-5px); }
-  80% { transform: translateX(5px); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
 }
 
 .shake-tie {
-  animation: tieShake 0.45s ease-in-out;
+  animation: tieShake 0.42s ease-in-out;
 }
 
-/* Destello esmeralda al sellar voto */
-@keyframes votedFlash {
-  0% { box-shadow: var(--shadow-elevated); }
-  40% { box-shadow: var(--shadow-elevated), 0 0 32px rgba(16, 185, 129, 0.5); border-color: var(--accent-emerald); }
-  100% { box-shadow: var(--shadow-elevated); }
-}
-
-.modal-voted-flash {
-  animation: votedFlash 0.6s ease-out;
-}
-
-/* ==========================================================================
-   Animaciones Emergentes y de Desplazamiento (Inicio + Todas las Vistas)
-   ========================================================================== */
-@keyframes slideDownIn {
-  0% { opacity: 0; transform: translateY(-18px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes emergeUp {
-  0% { opacity: 0; transform: translateY(22px) scale(0.96); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes emergePop {
-  0% { opacity: 0; transform: translateY(28px) scale(0.91); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes slideInLeft {
-  0% { opacity: 0; transform: translateX(-28px); }
-  100% { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes slideInRight {
-  0% { opacity: 0; transform: translateX(28px); }
-  100% { opacity: 1; transform: translateX(0); }
-}
-
-/* Barra superior al abrir la página */
-.topbar {
-  animation: slideDownIn 0.45s var(--ease-smooth) backwards;
-}
-
-/* Inicio (#view-lobby): Contenido emergente escalonado */
-#view-lobby.active .hero-title {
-  animation: emergeUp 0.52s var(--ease-spring) 0.05s backwards;
-}
-#view-lobby.active .hero-tagline {
-  animation: emergeUp 0.52s var(--ease-spring) 0.14s backwards;
-}
-#view-lobby.active .lobby-grid {
-  animation: emergePop 0.58s var(--ease-spring) 0.2s backwards;
-}
-#view-lobby.active .form-group {
-  animation: slideInLeft 0.48s var(--ease-spring) 0.28s backwards;
-}
-#view-lobby.active .lobby-actions > *:nth-child(1) {
-  animation: emergeUp 0.45s var(--ease-spring) 0.34s backwards;
-}
-#view-lobby.active .lobby-actions > *:nth-child(2) {
-  animation: emergeUp 0.45s var(--ease-spring) 0.4s backwards;
-}
-#view-lobby.active .lobby-actions > *:nth-child(3) {
-  animation: slideInRight 0.48s var(--ease-spring) 0.46s backwards;
-}
-
-/* Sala de espera (#view-waiting): Desplazamiento lateral y cascada */
-#view-waiting.active .waiting-layout > .surface-card:first-child {
-  animation: slideInLeft 0.5s var(--ease-spring) 0.05s backwards;
-}
-#view-waiting.active .deck-summary-card {
-  animation: slideInRight 0.5s var(--ease-spring) 0.12s backwards;
-}
-#view-waiting.active .room-code-box {
-  animation: emergePop 0.45s var(--ease-spring) 0.14s backwards;
-}
-#view-waiting.active .bar-seat:nth-child(1) {
-  animation: emergeUp 0.42s var(--ease-spring) 0.18s backwards;
-}
-#view-waiting.active .bar-seat:nth-child(2) {
-  animation: emergeUp 0.42s var(--ease-spring) 0.25s backwards;
-}
-#view-waiting.active .bar-seat:nth-child(3) {
-  animation: emergeUp 0.42s var(--ease-spring) 0.32s backwards;
-}
-#view-waiting.active .waiting-actions {
-  animation: emergeUp 0.45s var(--ease-spring) 0.36s backwards;
-}
-
-/* Mesa de juego (#view-game): Desplazamiento por zonas */
-#view-game.active .game-hud {
-  animation: slideDownIn 0.45s var(--ease-spring) backwards;
-}
-#view-game.active .role-card-scene {
-  animation: slideInLeft 0.52s var(--ease-spring) 0.08s backwards;
-}
-#view-game.active .premise-card {
-  animation:
-    slideInRight 0.52s var(--ease-spring) 0.12s backwards,
-    premiseAmbient 4s ease-in-out 0.7s infinite;
-}
-
-/* Podio (#view-gameover): Entrada triunfal escalonada */
-#view-gameover.active .podium-card {
-  animation: emergePop 0.55s var(--ease-spring) backwards;
-}
-#view-gameover.active .podium-winner-name {
-  animation: emergeUp 0.5s var(--ease-spring) 0.12s backwards;
-}
-#view-gameover.active .standing-row:nth-child(1) {
-  animation: slideInLeft 0.45s var(--ease-spring) 0.2s backwards;
-}
-#view-gameover.active .standing-row:nth-child(2) {
-  animation: slideInLeft 0.45s var(--ease-spring) 0.28s backwards;
-}
-#view-gameover.active .standing-row:nth-child(3) {
-  animation: slideInLeft 0.45s var(--ease-spring) 0.36s backwards;
-}
-
-/* Gestor de mazos: desplazamiento en cartas */
-.deck-item {
-  animation: slideInLeft 0.32s var(--ease-spring) backwards;
-}
-
-/* Despliegue suave de pestañas Multijugador / Local */
-@keyframes panelReveal {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+/* Destello dorado/rojo en la tarjeta ganadora */
+@keyframes winnerGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(250, 250, 250, 0.25), 0 0 22px rgba(220, 38, 38, 0.3);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  50% {
+    box-shadow: 0 0 0 2px rgba(250, 250, 250, 0.65), 0 0 38px rgba(220, 38, 38, 0.55);
   }
 }
 
-@keyframes panelFadeOut {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
+.winner-highlight {
+  animation: winnerGlow 1.5s ease-in-out infinite;
 }
 
-.lobby-tab-panel:not(.hidden) {
-  animation: panelReveal 0.28s var(--ease-smooth) both;
+/* Brillo diagonal al voltear carta */
+@keyframes roleShine {
+  0% { transform: translateX(-130%) rotate(22deg); opacity: 0; }
+  35% { opacity: 0.42; }
+  100% { transform: translateX(220%) rotate(22deg); opacity: 0; }
 }
 
-.lobby-tab-panel.is-fading-out {
-  animation: panelFadeOut 0.14s var(--ease-smooth) forwards;
+.role-card-front.role-shine::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -25%;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.26),
+    transparent
+  );
   pointer-events: none;
+  animation: roleShine 0.9s var(--ease-smooth) 0.15s forwards;
 }
 
-/* Lobby vivo: entrada suave unificada */
-#view-lobby.active .hero-title {
-  animation: viewFadeIn 0.32s var(--ease-smooth) backwards;
-}
-#view-lobby.active .hero-tagline {
-  animation: viewFadeIn 0.34s var(--ease-smooth) 0.04s backwards;
-}
-#view-lobby.active .lobby-tabs-shell {
-  animation: viewFadeIn 0.36s var(--ease-smooth) 0.08s backwards;
+/* Pulso urgente en premisa */
+@keyframes premiseUrgentBorder {
+  0%, 100% { border-color: rgba(220, 38, 38, 0.35); }
+  50% { border-color: rgba(239, 68, 68, 0.85); }
 }
 
-/* Modales vivos */
+.premise-card.urgent {
+  animation: premiseUrgentBorder 0.85s ease-in-out infinite;
+}
+
+/* Modales: fade-in y fade-out suave */
 @keyframes modalFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-@keyframes modalPanelPop {
+@keyframes modalPanelIn {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.95);
+    transform: translateY(12px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -502,7 +248,7 @@
   }
   to {
     opacity: 0;
-    transform: translateY(10px) scale(0.96);
+    transform: translateY(10px) scale(0.97);
   }
 }
 
@@ -511,7 +257,7 @@
 }
 
 .modal-backdrop:not(.hidden) .modal-panel {
-  animation: modalPanelPop 0.28s var(--ease-smooth) both;
+  animation: modalPanelIn 0.26s var(--ease-smooth) both;
 }
 
 .modal-backdrop.is-closing {
@@ -523,12 +269,34 @@
   animation: modalPanelOut 0.18s var(--ease-smooth) forwards;
 }
 
-/* Popover de mezclador de audio */
-.audio-mixer-popover:not(.hidden) {
-  animation: panelReveal 0.22s var(--ease-smooth) both;
+/* Elementos internos suaves */
+@keyframes softReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-/* Toasts con fade-in y fade-out suave */
+.audio-mixer-popover:not(.hidden),
+.topbar-menu.menu-open,
+.status-banner:not(.hidden),
+.role-context:not(.hidden),
+.timer-wrapper:not(.hidden),
+.spectators-info:not(.hidden),
+.voters-chip-list:not(.hidden),
+.room-pill:not(.hidden),
+#btn-go-voting:not(.hidden),
+#btn-open-penalty:not(.hidden),
+#input-custom-rounds:not(.hidden),
+#input-local-custom-rounds:not(.hidden) {
+  animation: softReveal 0.24s var(--ease-smooth) both;
+}
+
+/* Toasts con fade-in y fade-out */
 @keyframes toastIn {
   from {
     opacity: 0;
@@ -559,102 +327,16 @@
   animation: toastOut 0.22s var(--ease-smooth) forwards;
 }
 
-/* Sala de espera (#view-waiting): entrada suave */
-#view-waiting.active .waiting-layout > .surface-card:first-child {
-  animation: viewFadeIn 0.32s var(--ease-smooth) backwards;
+/* Botones de votación y mazo */
+.vote-candidate-btn,
+.deck-item {
+  animation: softReveal 0.24s var(--ease-smooth) both;
 }
-
-#view-waiting.active .room-code-box {
-  animation: viewFadeIn 0.34s var(--ease-smooth) 0.05s backwards;
-}
-
-#view-waiting.active .deck-summary-card {
-  animation: viewFadeIn 0.36s var(--ease-smooth) 0.08s backwards;
-}
-
-/* Aparición suave de elementos dinámicos */
-.status-banner:not(.hidden),
-.role-context:not(.hidden),
-.timer-wrapper:not(.hidden),
-.spectators-info:not(.hidden),
-.voters-chip-list:not(.hidden),
-#btn-go-voting:not(.hidden),
-#btn-open-penalty:not(.hidden),
-#input-custom-rounds:not(.hidden),
-#input-local-custom-rounds:not(.hidden) {
-  animation: panelReveal 0.24s var(--ease-smooth) both;
-}
-
-/* Reglas con entrada suave sin saltos */
-.modal-backdrop:not(.hidden) .rules-step { animation: panelReveal 0.28s var(--ease-smooth) backwards; }
-.modal-backdrop:not(.hidden) .rules-penalty-callout { animation: panelReveal 0.3s var(--ease-smooth) 0.06s backwards; }
-
-/* Asientos ocupados y badges con rebote */
-@keyframes seatPop {
-  0% { transform: scale(0.94); }
-  60% { transform: scale(1.03); }
-  100% { transform: scale(1); }
-}
-
-.seat-card.occupied {
-  animation: seatPop 0.4s var(--ease-spring);
-}
-
-@keyframes stancePop {
-  0% { transform: scale(0.82); opacity: 0.5; }
-  65% { transform: scale(1.08); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-.role-card-3d.is-flipped .stance-badge {
-  animation: stancePop 0.45s var(--ease-spring) 0.22s backwards;
-}
-
-/* Menú hamburguesa móvil */
-@keyframes menuDropIn {
-  from {
-    opacity: 0;
-    transform: translateY(-10px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.topbar-menu.menu-open {
-  animation: menuDropIn 0.24s var(--ease-spring) both;
-}
-
-/* Feedback táctil en botones y tarjetas */
-.btn:active:not(:disabled),
-.icon-btn:active:not(:disabled),
-.local-switch-btn:active:not(:disabled),
-.vote-candidate-btn:active:not(:disabled) {
-  transform: translateY(1px) scale(0.97);
-}
-
-/* Botones de votación y acusación con entrada escalonada */
-.vote-candidate-btn {
-  animation: emergeUp 0.32s var(--ease-spring) backwards;
-}
-.vote-candidate-btn:nth-child(2) { animation-delay: 0.06s; }
-.vote-candidate-btn:nth-child(3) { animation-delay: 0.12s; }
 
 .vote-progress-fill {
-  transition: width 0.4s var(--ease-smooth);
+  transition: width 0.38s var(--ease-smooth);
 }
 
-/* Chips de votantes y sala */
-.voter-chip {
-  animation: seatPop 0.32s var(--ease-spring) backwards;
-}
-
-.room-pill:not(.hidden) {
-  animation: emergePop 0.32s var(--ease-spring) both;
-}
-
-/* Hover vivo en tarjetas y mazo */
 .table-player-card:hover {
   transform: translateY(-2px);
 }
@@ -668,15 +350,19 @@
   border-color: var(--border-medium);
 }
 
-.hud-phase-badge {
-  transition: background 0.25s ease, color 0.25s ease, transform 0.25s var(--ease-spring);
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.local-switch-btn:active:not(:disabled),
+.vote-candidate-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
 }
 
-/* Respetar preferencia de movimiento reducido */
+/* En modo de movimiento reducido, solo pausar bucles infinitos decorativos */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .timer-urgent,
+  .winner-highlight,
+  .premise-card.urgent,
+  .modal-alarm {
+    animation: none !important;
   }
 }
