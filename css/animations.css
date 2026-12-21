@@ -434,7 +434,7 @@
 @keyframes panelReveal {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -442,19 +442,35 @@
   }
 }
 
-.lobby-tab-panel:not(.hidden) {
-  animation: panelReveal 0.3s var(--ease-smooth) 0.06s both;
+@keyframes panelFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
-/* Lobby vivo: entrada escalonada */
+.lobby-tab-panel:not(.hidden) {
+  animation: panelReveal 0.28s var(--ease-smooth) both;
+}
+
+.lobby-tab-panel.is-fading-out {
+  animation: panelFadeOut 0.14s var(--ease-smooth) forwards;
+  pointer-events: none;
+}
+
+/* Lobby vivo: entrada suave unificada */
 #view-lobby.active .hero-title {
-  animation: emergeUp 0.48s var(--ease-spring) backwards;
+  animation: viewFadeIn 0.32s var(--ease-smooth) backwards;
 }
 #view-lobby.active .hero-tagline {
-  animation: emergeUp 0.48s var(--ease-spring) 0.08s backwards;
+  animation: viewFadeIn 0.34s var(--ease-smooth) 0.04s backwards;
 }
 #view-lobby.active .lobby-tabs-shell {
-  animation: emergePop 0.5s var(--ease-spring) 0.14s backwards;
+  animation: viewFadeIn 0.36s var(--ease-smooth) 0.08s backwards;
 }
 
 /* Modales vivos */
@@ -495,7 +511,7 @@
 }
 
 .modal-backdrop:not(.hidden) .modal-panel {
-  animation: modalPanelPop 0.32s var(--ease-spring) both;
+  animation: modalPanelPop 0.28s var(--ease-smooth) both;
 }
 
 .modal-backdrop.is-closing {
@@ -509,51 +525,51 @@
 
 /* Popover de mezclador de audio */
 .audio-mixer-popover:not(.hidden) {
-  animation: menuDropIn 0.22s var(--ease-spring) both;
+  animation: panelReveal 0.22s var(--ease-smooth) both;
 }
 
 /* Toasts con fade-in y fade-out suave */
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.95);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 @keyframes toastOut {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
   to {
     opacity: 0;
-    transform: translateY(8px) scale(0.95);
+    transform: translateY(6px);
   }
 }
 
 .toast-item {
-  animation: toastIn 0.28s var(--ease-spring) both;
+  animation: toastIn 0.26s var(--ease-smooth) both;
 }
 
 .toast-item.is-leaving {
   animation: toastOut 0.22s var(--ease-smooth) forwards;
 }
 
-/* Sala de espera (#view-waiting): entrada escalonada */
+/* Sala de espera (#view-waiting): entrada suave */
 #view-waiting.active .waiting-layout > .surface-card:first-child {
-  animation: emergeUp 0.42s var(--ease-spring) backwards;
+  animation: viewFadeIn 0.32s var(--ease-smooth) backwards;
 }
 
 #view-waiting.active .room-code-box {
-  animation: emergePop 0.44s var(--ease-spring) 0.08s backwards;
+  animation: viewFadeIn 0.34s var(--ease-smooth) 0.05s backwards;
 }
 
 #view-waiting.active .deck-summary-card {
-  animation: emergeUp 0.44s var(--ease-spring) 0.14s backwards;
+  animation: viewFadeIn 0.36s var(--ease-smooth) 0.08s backwards;
 }
 
 /* Aparición suave de elementos dinámicos */
@@ -566,15 +582,12 @@
 #btn-open-penalty:not(.hidden),
 #input-custom-rounds:not(.hidden),
 #input-local-custom-rounds:not(.hidden) {
-  animation: emergeUp 0.26s var(--ease-smooth) both;
+  animation: panelReveal 0.24s var(--ease-smooth) both;
 }
 
-/* Reglas escalonadas al abrir modal */
-.modal-backdrop:not(.hidden) .rules-step:nth-child(1) { animation: slideInLeft 0.35s var(--ease-spring) 0.04s backwards; }
-.modal-backdrop:not(.hidden) .rules-step:nth-child(2) { animation: slideInLeft 0.35s var(--ease-spring) 0.09s backwards; }
-.modal-backdrop:not(.hidden) .rules-step:nth-child(3) { animation: slideInLeft 0.35s var(--ease-spring) 0.14s backwards; }
-.modal-backdrop:not(.hidden) .rules-step:nth-child(4) { animation: slideInLeft 0.35s var(--ease-spring) 0.19s backwards; }
-.modal-backdrop:not(.hidden) .rules-penalty-callout { animation: emergeUp 0.38s var(--ease-spring) 0.24s backwards; }
+/* Reglas con entrada suave sin saltos */
+.modal-backdrop:not(.hidden) .rules-step { animation: panelReveal 0.28s var(--ease-smooth) backwards; }
+.modal-backdrop:not(.hidden) .rules-penalty-callout { animation: panelReveal 0.3s var(--ease-smooth) 0.06s backwards; }
 
 /* Asientos ocupados y badges con rebote */
 @keyframes seatPop {
