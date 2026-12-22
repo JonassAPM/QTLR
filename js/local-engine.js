@@ -4,7 +4,12 @@
  */
 
 import { createDefaultDeck, STORY_PROMPTS, STORY_ROLE_IDS } from './default-deck.js';
-import { assignRoundIdentities, assignStoryRoles, shuffleArray } from './game-engine.js';
+import {
+  assignRoundIdentities,
+  assignStoryRoles,
+  normalizeCompleteRounds,
+  shuffleArray
+} from './game-engine.js';
 import { Security } from './security.js';
 
 export const LocalEngine = {
@@ -52,11 +57,14 @@ export const LocalEngine = {
       throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
     }
 
+    const allowedModes = ['classic', 'quick', 'complete'];
+    const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
+
     const maxRounds = Math.max(1, deck.length);
-    const clampedRounds = Math.max(
-      1,
-      Math.min(maxRounds, Math.floor(Number(totalRounds) || 10))
-    );
+    const clampedRounds =
+      safeMode === 'complete'
+        ? normalizeCompleteRounds(totalRounds, maxRounds)
+        : Math.max(1, Math.min(maxRounds, Math.floor(Number(totalRounds) || 10)));
 
     const now = Date.now();
     const playerOrder = ['local_p1', 'local_p2', 'local_p3'];
@@ -76,9 +84,6 @@ export const LocalEngine = {
         joinedAt: now + idx
       };
     });
-
-    const allowedModes = ['classic', 'quick', 'complete'];
-    const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
 
     this.room = {
       isLocal: true,
@@ -141,9 +146,11 @@ export const LocalEngine = {
         available[Math.floor(Math.random() * available.length)];
       usedPrompts.push(chosenPrompt);
 
+      const nextRound = (this.room.round || 0) + 1;
       const assignedStoryRoles = assignStoryRoles(
         this.room.players,
-        this.room.playerOrder
+        this.room.playerOrder,
+        nextRound
       );
       const updatedPlayers = { ...this.room.players };
       const roleToUid = {};
@@ -153,8 +160,11 @@ export const LocalEngine = {
         const prevStoryHist = updatedPlayers[pUid].storyRoleHistory || [];
         updatedPlayers[pUid] = {
           ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
           storyRole: sRole,
-          storyRoleHistory: [...prevStoryHist.slice(-4), sRole]
+          storyRoleHistory: [...prevStoryHist.slice(-5), sRole]
         };
       });
 
@@ -195,24 +205,36 @@ export const LocalEngine = {
       c.id === chosenCard.id ? { ...c, used: true } : c
     );
 
-    const { assignedCategories, assignedRoles, assignedStances } =
-      assignRoundIdentities(this.room.players, this.room.playerOrder);
-
+    const isQuick = this.room.gameMode === 'quick';
     const updatedPlayers = { ...this.room.players };
-    this.room.playerOrder.forEach((pUid, idx) => {
-      const prevRoleHistory = updatedPlayers[pUid].roleHistory || [];
-      const prevCatHistory = updatedPlayers[pUid].categoryHistory || [];
-      const prevStanceHistory = updatedPlayers[pUid].stanceHistory || [];
-      updatedPlayers[pUid] = {
-        ...updatedPlayers[pUid],
-        roleId: assignedRoles[idx],
-        categoryId: assignedCategories[idx],
-        stanceId: assignedStances[idx],
-        roleHistory: [...prevRoleHistory.slice(-5), assignedRoles[idx]],
-        categoryHistory: [...prevCatHistory.slice(-4), assignedCategories[idx]],
-        stanceHistory: [...prevStanceHistory.slice(-4), assignedStances[idx]]
-      };
-    });
+    if (isQuick) {
+      this.room.playerOrder.forEach((pUid) => {
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null
+        };
+      });
+    } else {
+      const { assignedCategories, assignedRoles, assignedStances } =
+        assignRoundIdentities(this.room.players, this.room.playerOrder);
+
+      this.room.playerOrder.forEach((pUid, idx) => {
+        const prevRoleHistory = updatedPlayers[pUid].roleHistory || [];
+        const prevCatHistory = updatedPlayers[pUid].categoryHistory || [];
+        const prevStanceHistory = updatedPlayers[pUid].stanceHistory || [];
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: assignedRoles[idx],
+          categoryId: assignedCategories[idx],
+          stanceId: assignedStances[idx],
+          roleHistory: [...prevRoleHistory.slice(-5), assignedRoles[idx]],
+          categoryHistory: [...prevCatHistory.slice(-4), assignedCategories[idx]],
+          stanceHistory: [...prevStanceHistory.slice(-4), assignedStances[idx]]
+        };
+      });
+    }
 
     this.room = {
       ...this.room,
@@ -329,7 +351,10 @@ export const LocalEngine = {
     const voterUid = this.room.playerOrder[lv.voterIdx];
     if (!voterUid) return;
 
-    const others = this.room.playerOrder.filter((uid) => uid !== voterUid);
+    const others =
+      this.room.gameMode === 'complete'
+        ? []
+        : this.room.playerOrder.filter((uid) => uid !== voterUid);
     this.room = {
       ...this.room,
       localVoting: {
@@ -341,18 +366,25 @@ export const LocalEngine = {
     this.emit();
   },
 
-  castVote(targetUid) {
+  castVote(voteTarget) {
     if (!this.room || this.room.phase !== 'voting') {
       throw new Error('La votación no está activa en este momento.');
     }
 
     const lv = this.room.localVoting || { voterIdx: 0, ready: false, candidateOrder: [] };
     const voterUid = this.room.playerOrder[lv.voterIdx];
-    if (!voterUid || targetUid === voterUid || !this.room.players[targetUid]) {
+    if (!voterUid) throw new Error('Voto no válido.');
+
+    const isComplete = this.room.gameMode === 'complete';
+    if (isComplete) {
+      if (voteTarget !== 'yes' && voteTarget !== 'no') {
+        throw new Error('Voto no válido.');
+      }
+    } else if (voteTarget === voterUid || !this.room.players[voteTarget]) {
       throw new Error('Voto no válido.');
     }
 
-    const votes = { ...(this.room.votes || {}), [voterUid]: targetUid };
+    const votes = { ...(this.room.votes || {}), [voterUid]: voteTarget };
     const nextIdx = lv.voterIdx + 1;
 
     this.room = {
@@ -372,17 +404,31 @@ export const LocalEngine = {
     const votes = this.room.votes || {};
     if (Object.keys(votes).length < this.room.playerOrder.length) return;
 
-    const tally = {};
-    Object.values(votes).forEach((votedUid) => {
-      tally[votedUid] = (tally[votedUid] || 0) + 1;
-    });
+    const isComplete = this.room.gameMode === 'complete';
+    let winnerUid = null;
 
-    const maxVotes = Math.max(...Object.values(tally));
-    const topCandidates = Object.entries(tally)
-      .filter(([, count]) => count === maxVotes)
-      .map(([uid]) => uid);
+    if (isComplete) {
+      let yesCount = 0;
+      let noCount = 0;
+      Object.values(votes).forEach((val) => {
+        if (val === 'yes') yesCount += 1;
+        else if (val === 'no') noCount += 1;
+      });
+      winnerUid = yesCount > noCount ? this.room.storyOrder?.[2] || null : null;
+    } else {
+      const tally = {};
+      Object.values(votes).forEach((votedUid) => {
+        tally[votedUid] = (tally[votedUid] || 0) + 1;
+      });
 
-    const winnerUid = topCandidates.length === 1 ? topCandidates[0] : null;
+      const maxVotes = Math.max(...Object.values(tally));
+      const topCandidates = Object.entries(tally)
+        .filter(([, count]) => count === maxVotes)
+        .map(([uid]) => uid);
+
+      winnerUid = topCandidates.length === 1 ? topCandidates[0] : null;
+    }
+
     const updatedPlayers = { ...this.room.players };
     if (winnerUid && updatedPlayers[winnerUid]) {
       updatedPlayers[winnerUid] = {
@@ -391,8 +437,10 @@ export const LocalEngine = {
       };
     }
 
-    const reachedEnd =
-      (this.room.round || 1) >= Math.min(this.room.totalRounds || 10, (this.room.deck || []).length);
+    const maxPossibleRounds = isComplete
+      ? this.room.totalRounds || 3
+      : Math.min(this.room.totalRounds || 10, (this.room.deck || []).length);
+    const reachedEnd = (this.room.round || 1) >= maxPossibleRounds;
 
     this.room = {
       ...this.room,

@@ -113,13 +113,33 @@ export function assignRoundIdentities(players, playerOrder) {
   return { assignedCategories, assignedRoles, assignedStances };
 }
 
-export function assignStoryRoles(players, playerOrder) {
-  return pickDistinctPermutation(
-    STORY_ROLE_IDS,
-    players,
-    playerOrder,
-    'storyRoleHistory'
+export function normalizeCompleteRounds(rawRounds, maxRounds = 80) {
+  const maxMult = Math.max(3, Math.floor(maxRounds / 3) * 3);
+  const parsed = Math.max(3, Math.floor(Number(rawRounds) || 3));
+  const rounded = Math.ceil(parsed / 3) * 3;
+  return Math.min(maxMult, rounded);
+}
+
+export function assignStoryRoles(players, playerOrder, nextRound = 1) {
+  const cyclePos = (Math.max(1, nextRound) - 1) % 3;
+  const perms = [
+    [STORY_ROLE_IDS[0], STORY_ROLE_IDS[1], STORY_ROLE_IDS[2]],
+    [STORY_ROLE_IDS[0], STORY_ROLE_IDS[2], STORY_ROLE_IDS[1]],
+    [STORY_ROLE_IDS[1], STORY_ROLE_IDS[0], STORY_ROLE_IDS[2]],
+    [STORY_ROLE_IDS[1], STORY_ROLE_IDS[2], STORY_ROLE_IDS[0]],
+    [STORY_ROLE_IDS[2], STORY_ROLE_IDS[0], STORY_ROLE_IDS[1]],
+    [STORY_ROLE_IDS[2], STORY_ROLE_IDS[1], STORY_ROLE_IDS[0]]
+  ];
+  const shuffled = shuffleArray(perms);
+  if (cyclePos === 0) return shuffled[0];
+
+  const valid = shuffled.find((perm) =>
+    playerOrder.every((uid, idx) => {
+      const usedInCycle = (players[uid]?.storyRoleHistory || []).slice(-cyclePos);
+      return !usedInCycle.includes(perm[idx]);
+    })
   );
+  return valid || shuffled[0];
 }
 
 export const GameEngine = {
@@ -389,10 +409,10 @@ export const GameEngine = {
         throw new Error('Solo el anfitrión puede cambiar la configuración.');
       }
       const maxRounds = Math.max(1, (data.deck?.length) || 86);
-      const clampedRounds = Math.max(
-        1,
-        Math.min(maxRounds, Math.floor(Number(totalRounds) || 10))
-      );
+      const clampedRounds =
+        safeMode === 'complete'
+          ? normalizeCompleteRounds(totalRounds, maxRounds)
+          : Math.max(1, Math.min(maxRounds, Math.floor(Number(totalRounds) || 10)));
       tx.update(roomRef, {
         totalRounds: clampedRounds,
         debateDuration: safeDuration,
@@ -414,7 +434,8 @@ export const GameEngine = {
         available[Math.floor(Math.random() * available.length)];
       usedPrompts.push(chosenPrompt);
 
-      const assignedStoryRoles = assignStoryRoles(data.players, playerOrder);
+      const nextRound = (data.round || 0) + 1;
+      const assignedStoryRoles = assignStoryRoles(data.players, playerOrder, nextRound);
       const updatedPlayers = { ...data.players };
       const roleToUid = {};
       playerOrder.forEach((pUid, idx) => {
@@ -423,8 +444,11 @@ export const GameEngine = {
         const prevStoryHist = updatedPlayers[pUid].storyRoleHistory || [];
         updatedPlayers[pUid] = {
           ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
           storyRole: sRole,
-          storyRoleHistory: [...prevStoryHist.slice(-4), sRole]
+          storyRoleHistory: [...prevStoryHist.slice(-5), sRole]
         };
       });
 
@@ -465,25 +489,37 @@ export const GameEngine = {
       c.id === chosenCard.id ? { ...c, used: true } : c
     );
 
-    const { assignedCategories, assignedRoles, assignedStances } = assignRoundIdentities(
-      data.players,
-      playerOrder
-    );
+    const isQuick = data.gameMode === 'quick';
     const updatedPlayers = { ...data.players };
-    playerOrder.forEach((pUid, idx) => {
-      const prevRoleHistory = updatedPlayers[pUid].roleHistory || [];
-      const prevCatHistory = updatedPlayers[pUid].categoryHistory || [];
-      const prevStanceHistory = updatedPlayers[pUid].stanceHistory || [];
-      updatedPlayers[pUid] = {
-        ...updatedPlayers[pUid],
-        roleId: assignedRoles[idx],
-        categoryId: assignedCategories[idx],
-        stanceId: assignedStances[idx],
-        roleHistory: [...prevRoleHistory.slice(-5), assignedRoles[idx]],
-        categoryHistory: [...prevCatHistory.slice(-4), assignedCategories[idx]],
-        stanceHistory: [...prevStanceHistory.slice(-4), assignedStances[idx]]
-      };
-    });
+    if (isQuick) {
+      playerOrder.forEach((pUid) => {
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null
+        };
+      });
+    } else {
+      const { assignedCategories, assignedRoles, assignedStances } = assignRoundIdentities(
+        data.players,
+        playerOrder
+      );
+      playerOrder.forEach((pUid, idx) => {
+        const prevRoleHistory = updatedPlayers[pUid].roleHistory || [];
+        const prevCatHistory = updatedPlayers[pUid].categoryHistory || [];
+        const prevStanceHistory = updatedPlayers[pUid].stanceHistory || [];
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: assignedRoles[idx],
+          categoryId: assignedCategories[idx],
+          stanceId: assignedStances[idx],
+          roleHistory: [...prevRoleHistory.slice(-5), assignedRoles[idx]],
+          categoryHistory: [...prevCatHistory.slice(-4), assignedCategories[idx]],
+          stanceHistory: [...prevStanceHistory.slice(-4), assignedStances[idx]]
+        };
+      });
+    }
 
     return {
       status: 'playing',
@@ -628,11 +664,10 @@ export const GameEngine = {
     });
   },
 
-  async castVote(roomId, targetUid) {
+  async castVote(roomId, voteTarget) {
     Security.assertRateLimit('castVote', 500);
     const myUid = this.getCurrentUid();
     if (!myUid) throw new Error('Sesión no autenticada.');
-    if (targetUid === myUid) throw new Error('No puedes votarte a ti mismo.');
 
     const roomRef = doc(db, 'rooms', roomId);
 
@@ -647,12 +682,23 @@ export const GameEngine = {
 
       const isPlayer = Boolean(data.players?.[myUid]);
       const isSpectator = Boolean(data.spectators?.[myUid]);
-
-      if ((!isPlayer && !isSpectator) || !data.players?.[targetUid]) {
+      if (!isPlayer && !isSpectator) {
         throw new Error('Participante no válido en la sala.');
       }
 
-      const votes = { ...(data.votes || {}), [myUid]: targetUid };
+      const isComplete = data.gameMode === 'complete';
+      if (isComplete) {
+        if (voteTarget !== 'yes' && voteTarget !== 'no') {
+          throw new Error('Voto no válido.');
+        }
+      } else {
+        if (voteTarget === myUid) throw new Error('No puedes votarte a ti mismo.');
+        if (!data.players?.[voteTarget]) {
+          throw new Error('Participante no válido en la sala.');
+        }
+      }
+
+      const votes = { ...(data.votes || {}), [myUid]: voteTarget };
       const expectedVotes =
         (data.playerOrder || []).length + Object.keys(data.spectators || {}).length;
 
@@ -661,19 +707,29 @@ export const GameEngine = {
         return;
       }
 
-      // Contar votos cuando todos los jugadores y espectadores votaron
-      const tally = {};
-      Object.values(votes).forEach((votedUid) => {
-        tally[votedUid] = (tally[votedUid] || 0) + 1;
-      });
+      let winnerUid = null;
+      if (isComplete) {
+        let yesCount = 0;
+        let noCount = 0;
+        Object.values(votes).forEach((val) => {
+          if (val === 'yes') yesCount += 1;
+          else if (val === 'no') noCount += 1;
+        });
+        winnerUid = yesCount > noCount ? data.storyOrder?.[2] || null : null;
+      } else {
+        const tally = {};
+        Object.values(votes).forEach((votedUid) => {
+          tally[votedUid] = (tally[votedUid] || 0) + 1;
+        });
 
-      const maxVotes = Math.max(...Object.values(tally));
-      const topCandidates = Object.entries(tally)
-        .filter(([, count]) => count === maxVotes)
-        .map(([uid]) => uid);
+        const maxVotes = Math.max(...Object.values(tally));
+        const topCandidates = Object.entries(tally)
+          .filter(([, count]) => count === maxVotes)
+          .map(([uid]) => uid);
 
-      // Solo gana 1 candidato si tiene mayoría estricta de votos
-      const winnerUid = topCandidates.length === 1 ? topCandidates[0] : null;
+        // Solo gana 1 candidato si tiene mayoría estricta de votos
+        winnerUid = topCandidates.length === 1 ? topCandidates[0] : null;
+      }
 
       const updatedPlayers = { ...data.players };
       if (winnerUid && updatedPlayers[winnerUid]) {
@@ -683,8 +739,10 @@ export const GameEngine = {
         };
       }
 
-      const reachedEnd =
-        (data.round || 1) >= Math.min(data.totalRounds || 10, (data.deck || []).length);
+      const maxPossibleRounds = isComplete
+        ? data.totalRounds || 3
+        : Math.min(data.totalRounds || 10, (data.deck || []).length);
+      const reachedEnd = (data.round || 1) >= maxPossibleRounds;
 
       tx.update(roomRef, {
         votes,

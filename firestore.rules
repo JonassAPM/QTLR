@@ -49,7 +49,12 @@ service cloud.firestore {
     function validVoteForSelf(uid) {
       return !(uid in request.resource.data.votes)
           || (
-            request.resource.data.votes[uid] != uid
+            resource.data.gameMode == 'complete'
+            && request.resource.data.votes[uid] in ['yes', 'no']
+          )
+          || (
+            resource.data.gameMode != 'complete'
+            && request.resource.data.votes[uid] != uid
             && request.resource.data.votes[uid] in resource.data.players
           );
     }

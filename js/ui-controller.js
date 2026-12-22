@@ -13,7 +13,7 @@ import {
 } from './default-deck.js';
 import { AudioFX } from './audio-fx.js';
 import { DeckManager } from './deck-manager.js';
-import { GameEngine } from './game-engine.js';
+import { GameEngine, normalizeCompleteRounds } from './game-engine.js';
 import { LocalEngine } from './local-engine.js';
 
 const CIRCUMFERENCE = 2 * Math.PI * 24; // r=24 -> ~150.8
@@ -392,6 +392,66 @@ function updateAudioUI() {
    RENDERIZADO DE VISTAS
    ========================================================================== */
 
+function syncRoundOptionsForMode(selectEl, customInputEl, mode, currentVal = null) {
+  if (!selectEl) return;
+  const isComplete = mode === 'complete';
+  const targetPresets = isComplete ? [3, 6, 9] : [5, 10, 15];
+  const currentFirst = Number(selectEl.options[0]?.value);
+  const needsRebuild = currentFirst !== targetPresets[0];
+
+  const prevValue = currentVal ?? selectEl.value;
+  if (needsRebuild) {
+    const unit = isComplete ? 'rondas' : 'preguntas';
+    selectEl.replaceChildren(
+      ...targetPresets.map((n) => {
+        const opt = document.createElement('option');
+        opt.value = String(n);
+        opt.textContent = `${n} ${unit}`;
+        return opt;
+      }),
+      (() => {
+        const opt = document.createElement('option');
+        opt.value = 'custom';
+        opt.textContent = isComplete ? 'Personalizado (múltiplo de 3)' : 'Personalizado';
+        return opt;
+      })()
+    );
+  }
+
+  if (customInputEl) {
+    customInputEl.min = isComplete ? '3' : '1';
+    customInputEl.step = isComplete ? '3' : '1';
+    customInputEl.placeholder = 'Ej. 12';
+  }
+
+  if (currentVal !== null) {
+    if (targetPresets.includes(Number(currentVal))) {
+      selectEl.value = String(currentVal);
+      customInputEl?.classList.add('hidden');
+    } else {
+      selectEl.value = 'custom';
+      customInputEl?.classList.remove('hidden');
+      if (customInputEl && document.activeElement !== customInputEl) {
+        customInputEl.value = String(currentVal);
+      }
+    }
+  } else if (needsRebuild) {
+    if (prevValue === 'custom') {
+      selectEl.value = 'custom';
+      if (customInputEl && customInputEl.value) {
+        customInputEl.value = String(
+          isComplete
+            ? normalizeCompleteRounds(customInputEl.value)
+            : Math.max(1, Math.floor(Number(customInputEl.value) || 10))
+        );
+      }
+    } else {
+      selectEl.value = String(isComplete ? 3 : 10);
+      customInputEl?.classList.add('hidden');
+    }
+  }
+}
+
 function renderWaitingView(room) {
   const myUid = GameEngine.getCurrentUid();
   const isHost = room.isLocal ? true : room.hostUid === myUid;
@@ -512,23 +572,17 @@ function renderWaitingView(room) {
   dom.waitingSeats.replaceChildren(...seatNodes);
 
   // Configuración de partida (solo host)
+  const gameMode = room.gameMode || 'classic';
   const deckLen = Math.max(1, (room.deck || []).length);
-  const currentRounds = Math.min(room.totalRounds || 10, deckLen);
-  const isPreset = [5, 10, 15].includes(currentRounds);
+  const currentRounds =
+    gameMode === 'complete'
+      ? normalizeCompleteRounds(room.totalRounds || 3, deckLen)
+      : Math.min(room.totalRounds || 10, deckLen);
   dom.inputCustomRounds.max = String(deckLen);
-  if (isPreset && dom.selectTotalRounds.value !== 'custom') {
-    dom.selectTotalRounds.value = String(currentRounds);
-    dom.inputCustomRounds.classList.add('hidden');
-  } else {
-    dom.selectTotalRounds.value = 'custom';
-    dom.inputCustomRounds.classList.remove('hidden');
-    if (document.activeElement !== dom.inputCustomRounds) {
-      dom.inputCustomRounds.value = String(currentRounds);
-    }
-  }
+  syncRoundOptionsForMode(dom.selectTotalRounds, dom.inputCustomRounds, gameMode, currentRounds);
   dom.selectDebateDuration.value = String(room.debateDuration ?? 60);
   dom.chkAllowSpectators.checked = Boolean(room.allowSpectators);
-  if (dom.selectGameMode) dom.selectGameMode.value = room.gameMode || 'classic';
+  if (dom.selectGameMode) dom.selectGameMode.value = gameMode;
   dom.selectTotalRounds.disabled = !isHost;
   dom.inputCustomRounds.disabled = !isHost;
   dom.selectDebateDuration.disabled = !isHost;
@@ -578,15 +632,19 @@ function renderGameView(room) {
     }
   }
 
-  const totalQ = Math.min(room.totalRounds || 10, deck.length || 10);
+  const isQuickMode = room.gameMode === 'quick';
+  const isCompleteMode = room.gameMode === 'complete';
+  const totalQ = isCompleteMode
+    ? room.totalRounds || 3
+    : Math.min(room.totalRounds || 10, deck.length || 10);
   dom.hudRoundLabel.textContent = isSpectator
-    ? `Pregunta ${room.round} de ${totalQ} · Votante`
-    : `Pregunta ${room.round} de ${totalQ}`;
+    ? `${isCompleteMode ? 'Ronda' : 'Pregunta'} ${room.round} de ${totalQ} · Votante`
+    : `${isCompleteMode ? 'Ronda' : 'Pregunta'} ${room.round} de ${totalQ}`;
   dom.gameDeckRemaining.textContent = String(remainingCards);
   dom.btnOpenDeckGame.classList.toggle('hidden', isSpectator);
 
-  dom.roleCardScene.classList.toggle('hidden', isSpectator);
-  dom.stageGrid.classList.toggle('spectator-mode', isSpectator);
+  dom.roleCardScene.classList.toggle('hidden', isSpectator || isQuickMode);
+  dom.stageGrid.classList.toggle('spectator-mode', isSpectator || isQuickMode);
 
   const phaseLabels = {
     dealing: 'Repartiendo Roles',
@@ -622,24 +680,33 @@ function renderGameView(room) {
   });
   dom.hudScoreboard.replaceChildren(...scoreChips);
 
-  // Tu carta de rol (o rol de historia en modo Completar)
-  const isCompleteMode = room.gameMode === 'complete';
+  // Tu carta de rol (o tabla directa de roles en modo Completar)
   const myPlayer = room.players[myUid];
 
-  if (isCompleteMode && myPlayer) {
-    const sRole = STORY_ROLES[myPlayer.storyRole] || STORY_ROLES.premisa;
+  if (isCompleteMode) {
     dom.myRoleFront.dataset.role = 'icono';
-    dom.myRoleFront.dataset.stance = myPlayer.storyRole || 'premisa';
+    dom.myRoleFront.dataset.stance = myPlayer?.storyRole || 'premisa';
     if (dom.myRoleCategory) dom.myRoleCategory.textContent = 'Modo Completar';
     if (dom.myRoleStance) {
-      dom.myRoleStance.textContent = sRole.label;
+      const mySRole = myPlayer?.storyRole ? STORY_ROLES[myPlayer.storyRole] : null;
+      dom.myRoleStance.textContent = mySRole ? mySRole.label : 'Orden de Ronda';
       dom.myRoleStance.className = 'stance-badge';
     }
-    dom.myRoleTitle.textContent = sRole.label;
-    if (dom.myRoleBio) dom.myRoleBio.textContent = '';
+    dom.myRoleTitle.textContent = 'Roles de esta Ronda';
+    const orderSummary = (room.storyOrder || [])
+      .map((sUid, idx) => {
+        const pName = room.players?.[sUid]?.name || 'Jugador';
+        const rLabel = STORY_ROLES[room.players?.[sUid]?.storyRole]?.label || '-';
+        return `${idx + 1}. ${rLabel}: ${pName}`;
+      })
+      .join('\n');
+    if (dom.myRoleBio) {
+      dom.myRoleBio.textContent = orderSummary || 'Asignando roles de la historia...';
+    }
     if (dom.myRoleContext) dom.myRoleContext.classList.add('hidden');
-    dom.myRoleFocus.textContent = sRole.instruction;
-  } else {
+    const mySRole = myPlayer?.storyRole ? STORY_ROLES[myPlayer.storyRole] : null;
+    dom.myRoleFocus.textContent = mySRole ? mySRole.instruction : '';
+  } else if (!isQuickMode) {
     const myRole = myPlayer?.roleId ? CHARACTERS[myPlayer.roleId] : null;
     const myStanceId = myPlayer?.stanceId || 'favor';
     const myStance = DEBATE_ROLES[myStanceId];
@@ -705,18 +772,19 @@ function renderGameView(room) {
 
     const pRole = document.createElement('div');
     pRole.className = 'table-player-role';
-    pRole.textContent =
-      room.phase === 'dealing'
-        ? 'Identidad oculta...'
-        : isCompleteMode
-          ? storyRole?.label || '-'
+    pRole.textContent = isCompleteMode
+      ? storyRole?.label || '-'
+      : isQuickMode
+        ? 'Respuesta libre'
+        : room.phase === 'dealing'
+          ? 'Identidad oculta...'
           : role
             ? role.title
             : '-';
 
     pRoleRow.appendChild(pRole);
 
-    if (!isCompleteMode && room.phase !== 'dealing' && stance) {
+    if (!isCompleteMode && !isQuickMode && room.phase !== 'dealing' && stance) {
       const pStance = document.createElement('span');
       pStance.className = `stance-badge stance-${stanceId}`;
       pStance.textContent = stance.label;
@@ -734,8 +802,16 @@ function renderGameView(room) {
     dom.phaseInstruction.textContent = 'Lee cómo se juega este modo y cierra el aviso.';
     dom.btnGoVoting.classList.add('hidden');
   } else if (room.phase === 'dealing') {
-    dom.premiseText.textContent = 'Barajando personalidades históricas...';
-    dom.phaseInstruction.textContent = 'Prepárate para defender lo indefendible.';
+    dom.premiseText.textContent = isCompleteMode
+      ? 'Asignando roles de la historia...'
+      : isQuickMode
+        ? 'Preparando la pregunta...'
+        : 'Barajando personalidades históricas...';
+    dom.phaseInstruction.textContent = isCompleteMode
+      ? 'Revisa quién abre, quién suma y quién remata.'
+      : isQuickMode
+        ? 'Prepárate para escribir tu mejor ocurrencia.'
+        : 'Prepárate para defender lo indefendible.';
     dom.btnGoVoting.classList.add('hidden');
   } else {
     dom.premiseText.textContent = room.currentPremise?.text || '';
@@ -783,28 +859,35 @@ function onPhaseEntered(room, isHost) {
 
   if (room.phase === 'dealing') {
     state.lastVotesCount = 0;
-    dom.myRoleCard3d.classList.remove('is-flipped');
-    dom.myRoleFront.classList.remove('role-shine');
-    dom.myRoleCard3d.classList.add('animate-deal-shake');
-    AudioFX.playDeal();
-
-    setTimeout(() => {
+    const mode = room.gameMode || 'classic';
+    if (mode === 'complete' || mode === 'quick') {
       dom.myRoleCard3d.classList.remove('animate-deal-shake');
       dom.myRoleCard3d.classList.add('is-flipped');
-      dom.myRoleFront.classList.add('role-shine');
-      AudioFX.playCardFlip();
-    }, 1000);
+      AudioFX.playDeal();
+    } else {
+      dom.myRoleCard3d.classList.remove('is-flipped');
+      dom.myRoleFront.classList.remove('role-shine');
+      dom.myRoleCard3d.classList.add('animate-deal-shake');
+      AudioFX.playDeal();
+
+      setTimeout(() => {
+        dom.myRoleCard3d.classList.remove('animate-deal-shake');
+        dom.myRoleCard3d.classList.add('is-flipped');
+        dom.myRoleFront.classList.add('role-shine');
+        AudioFX.playCardFlip();
+      }, 1000);
+    }
 
     if (isHost) {
-      const mode = room.gameMode || 'classic';
       const premiseDuration = mode === 'quick' ? 10000 : 5000;
+      const dealWait = mode === 'complete' || mode === 'quick' ? 2500 : 4000;
       state.hostPhaseTimeout = setTimeout(() => {
         if (room.isLocal) {
           LocalEngine.advancePhase('dealing', 'premise', premiseDuration);
         } else {
           GameEngine.advancePhase(room.roomId, 'dealing', 'premise', premiseDuration);
         }
-      }, 4000);
+      }, dealWait);
     }
     return;
   }
@@ -823,7 +906,7 @@ function onPhaseEntered(room, isHost) {
     const mode = room.gameMode || 'classic';
     dom.phaseInstruction.textContent =
       mode === 'quick'
-        ? 'Lee la pregunta y tu contexto (10s)...'
+        ? 'Lee la pregunta (10s)...'
         : mode === 'complete'
           ? 'Lee el contexto de la historia (5s)...'
           : 'Lee la premisa y asume tu papel.';
@@ -1047,13 +1130,13 @@ function renderActionPanel(room) {
         const sub = document.createElement('p');
         sub.className = 'hero-subtitle';
         sub.textContent = isComplete
-          ? `¿Listo para continuar la historia? Tendrás 15s (${answeredCount}/3 partes).`
+          ? `Pásale el teléfono a ${writer?.name || 'este jugador'}. El reloj de 15s empieza al tocar Comenzar (${answeredCount}/3 partes).`
           : `¿Listo para escribir tu respuesta? Tendrás 15 segundos (${answeredCount}/3 listos).`;
 
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn btn-primary btn-full';
-        btn.textContent = 'Continuar';
+        btn.textContent = 'Comenzar (15s)';
         btn.addEventListener('click', () => {
           AudioFX.playClick();
           LocalEngine.setLocalWriteReady();
@@ -1078,7 +1161,7 @@ function renderActionPanel(room) {
       title.className = 'modal-title';
       title.textContent = isComplete
         ? `${writer?.name}: ${sRole?.label || ''}`
-        : `Responde como ${CHARACTERS[writer?.roleId]?.title || writer?.name}`;
+        : `Turno de ${writer?.name || 'Jugador'}`;
 
       const premiseNote = document.createElement('p');
       premiseNote.className = 'hero-subtitle';
@@ -1092,7 +1175,7 @@ function renderActionPanel(room) {
       textarea.maxLength = 160;
       textarea.placeholder = isComplete
         ? 'Escribe tu parte de la historia...'
-        : 'Escribe tu respuesta corta en personaje...';
+        : 'Escribe lo que se te ocurra...';
 
       const submitBtn = document.createElement('button');
       submitBtn.type = 'button';
@@ -1218,7 +1301,7 @@ function renderActionPanel(room) {
     textarea.maxLength = 160;
     textarea.placeholder = isComplete
       ? 'Escribe tu parte de la historia...'
-      : 'Responde rápido en personaje...';
+      : 'Escribe lo que se te ocurra...';
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'button';
@@ -1342,13 +1425,14 @@ function renderActionPanel(room) {
     const candidates = (lv.candidateOrder || []).filter((uid) => uid !== voterUid);
     const isWriteVote = room.gameMode === 'quick';
     const isCompleteVote = room.gameMode === 'complete';
-    if (isWriteVote) {
-      subtitle.textContent = 'Elige la mejor respuesta (anónimo, orden aleatorio):';
-    } else if (isCompleteVote) {
-      subtitle.textContent = '¿Quién remató mejor la historia? (orden aleatorio):';
-    }
     const localVoteNodes = [title, subtitle, progressTrack];
+
     if (isCompleteVote) {
+      const closerUid = room.storyOrder?.[2];
+      const closerName = room.players?.[closerUid]?.name || 'el cierre';
+      title.textContent = `${voter?.name || 'Jugador'}: ¿Estuvo buena la historia?`;
+      subtitle.textContent = `Si gana el Sí, +1 punto para ${closerName} (Desenlace Malo).`;
+
       const storyCard = document.createElement('div');
       storyCard.className = 'story-preview-card';
       const fullStory = (room.storyOrder || [])
@@ -1359,6 +1443,39 @@ function renderActionPanel(room) {
       storyP.textContent = fullStory;
       storyCard.appendChild(storyP);
       localVoteNodes.push(storyCard);
+
+      [
+        { value: 'yes', label: 'Sí, valió la pena', hint: `+1 punto para ${closerName}` },
+        { value: 'no', label: 'No, estuvo mala', hint: 'Nadie suma punto' }
+      ].forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'vote-candidate-btn';
+        const strong = document.createElement('strong');
+        strong.textContent = opt.label;
+        const hint = document.createElement('span');
+        hint.className = 'form-label';
+        hint.textContent = opt.hint;
+        btn.append(strong, hint);
+        btn.addEventListener('click', () => {
+          try {
+            AudioFX.playVote();
+            LocalEngine.castVote(opt.value);
+          } catch (err) {
+            AudioFX.playError();
+            showToast(err.message, 'error');
+          }
+        });
+        grid.appendChild(btn);
+      });
+
+      localVoteNodes.push(grid);
+      dom.actionPanel.replaceChildren(...localVoteNodes);
+      return;
+    }
+
+    if (isWriteVote) {
+      subtitle.textContent = 'Elige la mejor respuesta (anónimo, orden aleatorio):';
     }
     candidates.forEach((targetUid) => {
       const targetPlayer = room.players[targetUid];
@@ -1446,16 +1563,16 @@ function renderActionPanel(room) {
 
     const isWriteVote = room.gameMode === 'quick';
     const isCompleteVote = room.gameMode === 'complete';
-    if (isWriteVote && !myVote) {
-      title.textContent = '¿Cuál fue la mejor respuesta?';
-      subtitle.textContent = `${votesCount}/${expectedVotes} votos listos · Respuestas anónimas`;
-    } else if (isCompleteVote && !myVote) {
-      title.textContent = '¿Quién remató mejor la historia?';
-      subtitle.textContent = `${votesCount}/${expectedVotes} votos listos...`;
-    }
-
     const mpVoteNodes = [title, subtitle, progressTrack];
+
     if (isCompleteVote) {
+      const closerUid = room.storyOrder?.[2];
+      const closerName = room.players?.[closerUid]?.name || 'el cierre';
+      if (!myVote) {
+        title.textContent = '¿La historia valió la pena?';
+        subtitle.textContent = `${votesCount}/${expectedVotes} votos listos · Si gana el Sí, +1 para ${closerName}.`;
+      }
+
       const storyCard = document.createElement('div');
       storyCard.className = 'story-preview-card';
       const fullStory = (room.storyOrder || [])
@@ -1466,6 +1583,56 @@ function renderActionPanel(room) {
       storyP.textContent = fullStory;
       storyCard.appendChild(storyP);
       mpVoteNodes.push(storyCard);
+
+      [
+        { value: 'yes', label: 'Sí, estuvo buena', hint: `+1 punto para ${closerName}` },
+        { value: 'no', label: 'No, estuvo mala', hint: 'Nadie suma punto' }
+      ].forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className =
+          myVote === opt.value
+            ? 'vote-candidate-btn selected'
+            : 'vote-candidate-btn';
+        btn.disabled = Boolean(myVote);
+
+        const strong = document.createElement('strong');
+        strong.textContent = opt.label;
+        const hint = document.createElement('span');
+        hint.className = 'form-label';
+        hint.textContent = opt.hint;
+        btn.append(strong, hint);
+
+        if (myVote === opt.value) {
+          const stamp = document.createElement('span');
+          stamp.className = 'vote-stamp-badge vote-stamp';
+          stamp.textContent = 'VOTO REGISTRADO';
+          btn.appendChild(stamp);
+        }
+
+        btn.addEventListener('click', async () => {
+          try {
+            AudioFX.playVote();
+            dom.actionPanel.classList.remove('modal-voted-flash');
+            void dom.actionPanel.offsetWidth;
+            dom.actionPanel.classList.add('modal-voted-flash');
+            await GameEngine.castVote(room.roomId, opt.value);
+          } catch (err) {
+            AudioFX.playError();
+            showToast(err.message, 'error');
+          }
+        });
+        grid.appendChild(btn);
+      });
+
+      mpVoteNodes.push(grid);
+      dom.actionPanel.replaceChildren(...mpVoteNodes);
+      return;
+    }
+
+    if (isWriteVote && !myVote) {
+      title.textContent = '¿Cuál fue la mejor respuesta?';
+      subtitle.textContent = `${votesCount}/${expectedVotes} votos listos · Respuestas anónimas`;
     }
 
     const baseCandidates = isSpectator
@@ -1550,13 +1717,18 @@ function renderActionPanel(room) {
   // Fase verdict: muestra quién se quedó el punto y solo los pts totales (sin votos ni quién votó por quién)
   const winnerUid = room.lastRoundWinner;
   const winner = winnerUid ? room.players[winnerUid] : null;
+  const isCompleteVerdict = room.gameMode === 'complete';
 
   const title = document.createElement('h3');
   title.id = 'modal-action-title';
   title.className = 'modal-title';
-  title.textContent = winner
-    ? `${winner.name} se queda el punto (+1)`
-    : 'Empate: nadie se queda el punto';
+  title.textContent = isCompleteVerdict
+    ? winner
+      ? `¡Historia aprobada! ${winner.name} suma +1`
+      : 'Historia rechazada · Nadie suma punto'
+    : winner
+      ? `${winner.name} se queda el punto (+1)`
+      : 'Empate: nadie se queda el punto';
 
   const list = document.createElement('div');
   list.className = 'verdict-votes-list';
@@ -1628,11 +1800,11 @@ function renderModeIntroOverlay(room) {
     },
     quick: {
       title: 'Respuestas Rápidas',
-      desc: 'Tienes 10 segundos para leer la pregunta y tu contexto, y luego 15 segundos para escribir una respuesta corta en personaje. Al final votan de forma anónima.'
+      desc: 'Sin personajes ni roles: tienen 10 segundos para leer la pregunta y 15 segundos para escribir lo que se les ocurra. Al final votan de forma anónima por la mejor respuesta.'
     },
     complete: {
       title: 'Modo Completar',
-      desc: 'Sin personajes: en cada ronda arman una mini-historia en orden (Inicio → Positivo → Desenlace Malo) con 15 segundos por turno. ¡Rematen con humor negro!'
+      desc: 'Sin personajes: cada ronda arman una mini-historia en orden (Inicio → Positivo → Desenlace Malo) con 15s por turno. Al final votan Sí o No si la historia estuvo buena; si gana el Sí, el punto es para el del Desenlace Malo.'
     }
   };
 
@@ -2247,28 +2419,40 @@ function bindEvents() {
   const syncSettings = () => {
     if (!state.roomId) return;
     const deckLen = Math.max(1, (state.roomData?.deck || []).length);
-    let rounds = 10;
+    const mode = dom.selectGameMode?.value || 'classic';
+    syncRoundOptionsForMode(dom.selectTotalRounds, dom.inputCustomRounds, mode);
+    let rounds = mode === 'complete' ? 3 : 10;
     if (dom.selectTotalRounds.value === 'custom') {
       dom.inputCustomRounds.classList.remove('hidden');
-      const raw = Math.floor(Number(dom.inputCustomRounds.value) || 1);
-      rounds = Math.max(1, Math.min(deckLen, raw));
+      const raw = Math.floor(Number(dom.inputCustomRounds.value) || (mode === 'complete' ? 3 : 1));
+      rounds =
+        mode === 'complete'
+          ? normalizeCompleteRounds(raw, deckLen)
+          : Math.max(1, Math.min(deckLen, raw));
       dom.inputCustomRounds.value = String(rounds);
     } else {
       dom.inputCustomRounds.classList.add('hidden');
-      rounds = Math.min(deckLen, Number(dom.selectTotalRounds.value) || 10);
+      const selected = Number(dom.selectTotalRounds.value) || (mode === 'complete' ? 3 : 10);
+      rounds =
+        mode === 'complete'
+          ? normalizeCompleteRounds(selected, deckLen)
+          : Math.min(deckLen, selected);
     }
     GameEngine.updateSettings(
       state.roomId,
       rounds,
       dom.selectDebateDuration.value,
       dom.chkAllowSpectators.checked,
-      dom.selectGameMode?.value || 'classic'
+      mode
     );
   };
 
   dom.selectTotalRounds.addEventListener('change', () => {
+    const mode = dom.selectGameMode?.value || 'classic';
     if (dom.selectTotalRounds.value === 'custom' && !dom.inputCustomRounds.value) {
-      dom.inputCustomRounds.value = String(Math.min(10, (state.roomData?.deck || []).length || 10));
+      dom.inputCustomRounds.value = String(
+        mode === 'complete' ? 3 : Math.min(10, (state.roomData?.deck || []).length || 10)
+      );
     }
     syncSettings();
   });
@@ -2394,14 +2578,27 @@ function bindEvents() {
     }
   });
 
+  dom.selectLocalGameMode?.addEventListener('change', () => {
+    syncRoundOptionsForMode(
+      dom.selectLocalRounds,
+      dom.inputLocalCustomRounds,
+      dom.selectLocalGameMode.value
+    );
+  });
+
   dom.btnStartLocalGame?.addEventListener('click', () => {
     AudioFX.playMatchStart();
     try {
       const deckLen = LocalEngine.getPendingDeck().length || 86;
-      const rounds =
+      const localMode = dom.selectLocalGameMode?.value || 'classic';
+      const rawRounds =
         dom.selectLocalRounds.value === 'custom'
-          ? Math.max(1, Math.min(deckLen, Math.floor(Number(dom.inputLocalCustomRounds.value) || 10)))
-          : Math.min(deckLen, Number(dom.selectLocalRounds.value) || 10);
+          ? Math.floor(Number(dom.inputLocalCustomRounds.value) || (localMode === 'complete' ? 3 : 10))
+          : Number(dom.selectLocalRounds.value) || (localMode === 'complete' ? 3 : 10);
+      const rounds =
+        localMode === 'complete'
+          ? normalizeCompleteRounds(rawRounds, deckLen)
+          : Math.max(1, Math.min(deckLen, rawRounds));
 
       state.roomId = 'LOCAL';
       state.lastPhaseKey = null;
