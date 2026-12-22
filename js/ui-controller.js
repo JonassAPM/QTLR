@@ -346,17 +346,6 @@ function clearTimers() {
 async function copyRoomCode() {
   if (!state.roomId) return;
   AudioFX.playClick();
-  if (navigator.share) {
-    try {
-      await navigator.share({
-        title: '¿Quién tiene la razón?',
-        text: state.roomId
-      });
-      return;
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-    }
-  }
   navigator.clipboard?.writeText(state.roomId).then(
     () => {
       showToast(`Código ${state.roomId} copiado`, 'success');
@@ -367,8 +356,24 @@ async function copyRoomCode() {
         }, 1500);
       }
     },
-    () => showToast('No se pudo copiar al portapapeles', 'error')
+    () => {
+      if (!navigator.share) {
+        showToast('No se pudo copiar al portapapeles', 'error');
+      }
+    }
   );
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: '¿Quién tiene la razón?',
+        text: state.roomId
+      });
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        showToast(`Código ${state.roomId} copiado`, 'success');
+      }
+    }
+  }
 }
 
 function setPowerBarFill(inputEl, pct) {
