@@ -305,7 +305,7 @@ export const LocalEngine = {
         writerIdx: lw.writerIdx,
         ready: true
       },
-      phaseEndsAt: Date.now() + 15000
+      phaseEndsAt: Date.now() + 20000
     };
     this.emit();
   },

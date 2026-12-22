@@ -392,6 +392,128 @@ function updateAudioUI() {
    RENDERIZADO DE VISTAS
    ========================================================================== */
 
+const customSelectMap = new WeakMap();
+
+function syncCustomSelect(selectEl) {
+  const entry = customSelectMap.get(selectEl);
+  if (!entry) return;
+  const { wrapper, trigger, labelEl, menuEl } = entry;
+  trigger.disabled = Boolean(selectEl.disabled);
+  const selectedOpt = selectEl.options[selectEl.selectedIndex];
+  labelEl.textContent = selectedOpt ? selectedOpt.textContent : '';
+
+  const optionBtns = Array.from(selectEl.options).map((opt) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className =
+      opt.value === selectEl.value
+        ? 'custom-select-option is-selected'
+        : 'custom-select-option';
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-selected', opt.value === selectEl.value ? 'true' : 'false');
+    btn.textContent = opt.textContent;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      AudioFX.playClick();
+      if (selectEl.value !== opt.value) {
+        selectEl.value = opt.value;
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      wrapper.classList.remove('is-open');
+      trigger.setAttribute('aria-expanded', 'false');
+      syncCustomSelect(selectEl);
+    });
+    return btn;
+  });
+
+  menuEl.replaceChildren(...optionBtns);
+}
+
+function initCustomSelects() {
+  const selects = document.querySelectorAll('select.select-field');
+  selects.forEach((selectEl) => {
+    if (customSelectMap.has(selectEl)) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'custom-select';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'custom-select-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'custom-select-label';
+
+    const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chevron.setAttribute('class', 'custom-select-chevron');
+    chevron.setAttribute('viewBox', '0 0 24 24');
+    chevron.setAttribute('fill', 'none');
+    chevron.setAttribute('stroke', 'currentColor');
+    chevron.setAttribute('stroke-width', '2.2');
+    chevron.setAttribute('stroke-linecap', 'round');
+    chevron.setAttribute('stroke-linejoin', 'round');
+    chevron.setAttribute('aria-hidden', 'true');
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('points', '6 9 12 15 18 9');
+    chevron.appendChild(poly);
+
+    trigger.append(labelEl, chevron);
+
+    const menuEl = document.createElement('div');
+    menuEl.className = 'custom-select-menu';
+    menuEl.setAttribute('role', 'listbox');
+
+    wrapper.append(trigger, menuEl);
+    selectEl.classList.add('select-native-hidden');
+    selectEl.insertAdjacentElement('afterend', wrapper);
+
+    customSelectMap.set(selectEl, { wrapper, trigger, labelEl, menuEl });
+    syncCustomSelect(selectEl);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (trigger.disabled) return;
+      AudioFX.playClick();
+      const willOpen = !wrapper.classList.contains('is-open');
+      document.querySelectorAll('.custom-select.is-open').forEach((other) => {
+        if (other !== wrapper) {
+          other.classList.remove('is-open');
+          other.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
+        }
+      });
+      wrapper.classList.toggle('is-open', willOpen);
+      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    selectEl.addEventListener('change', () => syncCustomSelect(selectEl));
+
+    const observer = new MutationObserver(() => syncCustomSelect(selectEl));
+    observer.observe(selectEl, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ['disabled']
+    });
+  });
+
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.custom-select.is-open').forEach((openEl) => {
+      openEl.classList.remove('is-open');
+      openEl.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.custom-select.is-open').forEach((openEl) => {
+        openEl.classList.remove('is-open');
+        openEl.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
+      });
+    }
+  });
+}
+
 function syncRoundOptionsForMode(selectEl, customInputEl, mode, currentVal = null) {
   if (!selectEl) return;
   const isComplete = mode === 'complete';
@@ -458,6 +580,7 @@ function syncRoundOptionsForMode(selectEl, customInputEl, mode, currentVal = nul
       customInputEl?.classList.add('hidden');
     }
   }
+  syncCustomSelect(selectEl);
 }
 
 function renderWaitingView(room) {
@@ -596,6 +719,9 @@ function renderWaitingView(room) {
   dom.selectDebateDuration.disabled = !isHost;
   dom.chkAllowSpectators.disabled = !isHost;
   if (dom.selectGameMode) dom.selectGameMode.disabled = !isHost;
+  syncCustomSelect(dom.selectTotalRounds);
+  syncCustomSelect(dom.selectDebateDuration);
+  if (dom.selectGameMode) syncCustomSelect(dom.selectGameMode);
 
   const readyToStart = order.length === 3 && (room.deck || []).length >= 5;
   dom.btnStartGame.disabled = !isHost || !readyToStart;
@@ -619,9 +745,13 @@ function renderGameView(room) {
   const deck = room.deck || [];
   const remainingCards = deck.filter((c) => !c.used).length;
 
+  const isQuickMode = room.gameMode === 'quick';
+  const isCompleteMode = room.gameMode === 'complete';
+
   if (dom.localPlayerSwitcher) {
-    dom.localPlayerSwitcher.classList.toggle('hidden', !isLocal);
-    if (isLocal) {
+    const showSwitcher = isLocal && !isCompleteMode && !isQuickMode;
+    dom.localPlayerSwitcher.classList.toggle('hidden', !showSwitcher);
+    if (showSwitcher) {
       const switchBtns = order.map((uid) => {
         const p = room.players[uid];
         const btn = document.createElement('button');
@@ -639,9 +769,6 @@ function renderGameView(room) {
       dom.localPlayerSwitcher.replaceChildren(...switchBtns);
     }
   }
-
-  const isQuickMode = room.gameMode === 'quick';
-  const isCompleteMode = room.gameMode === 'complete';
   const totalQ = isCompleteMode
     ? room.totalRounds || 3
     : Math.min(room.totalRounds || 10, deck.length || 10);
@@ -693,27 +820,24 @@ function renderGameView(room) {
 
   if (isCompleteMode) {
     dom.myRoleFront.dataset.role = 'icono';
-    dom.myRoleFront.dataset.stance = myPlayer?.storyRole || 'premisa';
+    dom.myRoleFront.dataset.stance = 'premisa';
     if (dom.myRoleCategory) dom.myRoleCategory.textContent = 'Modo Completar';
     if (dom.myRoleStance) {
-      const mySRole = myPlayer?.storyRole ? STORY_ROLES[myPlayer.storyRole] : null;
-      dom.myRoleStance.textContent = mySRole ? mySRole.label : 'Orden de Ronda';
-      dom.myRoleStance.className = 'stance-badge';
+      dom.myRoleStance.classList.add('hidden');
     }
     dom.myRoleTitle.textContent = 'Roles de esta Ronda';
     const orderSummary = (room.storyOrder || [])
       .map((sUid, idx) => {
         const pName = room.players?.[sUid]?.name || 'Jugador';
         const rLabel = STORY_ROLES[room.players?.[sUid]?.storyRole]?.label || '-';
-        return `${idx + 1}. ${rLabel}: ${pName}`;
+        return `${idx + 1}. ${rLabel} — ${pName}`;
       })
       .join('\n');
     if (dom.myRoleBio) {
       dom.myRoleBio.textContent = orderSummary || 'Asignando roles de la historia...';
     }
     if (dom.myRoleContext) dom.myRoleContext.classList.add('hidden');
-    const mySRole = myPlayer?.storyRole ? STORY_ROLES[myPlayer.storyRole] : null;
-    dom.myRoleFocus.textContent = mySRole ? mySRole.instruction : '';
+    dom.myRoleFocus.textContent = '';
   } else if (!isQuickMode) {
     const myRole = myPlayer?.roleId ? CHARACTERS[myPlayer.roleId] : null;
     const myStanceId = myPlayer?.stanceId || 'favor';
@@ -767,7 +891,7 @@ function renderGameView(room) {
 
     const pName = document.createElement('span');
     pName.className = 'table-player-name';
-    pName.textContent = uid === myUid ? `${p.name} · Tú` : p.name;
+    pName.textContent = !isLocal && uid === myUid ? `${p.name} · Tú` : p.name;
 
     const pPts = document.createElement('span');
     pPts.className = 'score-chip-pts';
@@ -928,7 +1052,7 @@ function onPhaseEntered(room, isHost) {
             if (room.isLocal) {
               LocalEngine.advancePhase('premise', 'writing', null);
             } else {
-              GameEngine.advancePhase(room.roomId, 'premise', 'writing', 15000);
+              GameEngine.advancePhase(room.roomId, 'premise', 'writing', 20000);
             }
           }
         });
@@ -954,11 +1078,11 @@ function onPhaseEntered(room, isHost) {
     const mode = room.gameMode || 'classic';
     dom.phaseInstruction.textContent =
       mode === 'complete'
-        ? 'Armen la mini-historia por turnos (15s cada uno).'
-        : 'Escribe una respuesta corta en tu personaje (15s).';
+        ? 'Armen la mini-historia por turnos (20s cada uno).'
+        : 'Escribe tu respuesta corta (20s).';
     if (!room.isLocal && room.phaseEndsAt) {
       dom.timerContainer.classList.remove('hidden');
-      startCountdownTimer(15, room.phaseEndsAt, async () => {
+      startCountdownTimer(20, room.phaseEndsAt, async () => {
         const inputEl = document.getElementById('write-answer-input');
         const myUid = GameEngine.getCurrentUid();
         if (mode === 'complete') {
@@ -1138,13 +1262,13 @@ function renderActionPanel(room) {
         const sub = document.createElement('p');
         sub.className = 'hero-subtitle';
         sub.textContent = isComplete
-          ? `Pásale el teléfono a ${writer?.name || 'este jugador'}. El reloj de 15s empieza al tocar Comenzar (${answeredCount}/3 partes).`
-          : `¿Listo para escribir tu respuesta? Tendrás 15 segundos (${answeredCount}/3 listos).`;
+          ? `Pásale el teléfono a ${writer?.name || 'este jugador'}. El reloj de 20s empieza al tocar Comenzar (${answeredCount}/3 partes).`
+          : `¿Listo para escribir tu respuesta? Tendrás 20 segundos (${answeredCount}/3 listos).`;
 
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn btn-primary btn-full';
-        btn.textContent = 'Comenzar (15s)';
+        btn.textContent = 'Comenzar (20s)';
         btn.addEventListener('click', () => {
           AudioFX.playClick();
           LocalEngine.setLocalWriteReady();
@@ -1162,7 +1286,7 @@ function renderActionPanel(room) {
 
       const pill = document.createElement('span');
       pill.className = 'write-timer-pill';
-      pill.textContent = '15s';
+      pill.textContent = '20s';
 
       const title = document.createElement('h3');
       title.id = 'modal-action-title';
@@ -1210,7 +1334,7 @@ function renderActionPanel(room) {
         }
       });
 
-      const endsAt = room.phaseEndsAt || Date.now() + 15000;
+      const endsAt = room.phaseEndsAt || Date.now() + 20000;
       if (state.writePanelInterval) clearInterval(state.writePanelInterval);
       state.writePanelInterval = setInterval(() => {
         const secs = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
@@ -1443,9 +1567,10 @@ function renderActionPanel(room) {
 
       const storyCard = document.createElement('div');
       storyCard.className = 'story-preview-card';
-      const fullStory = (room.storyOrder || [])
-        .map((sUid) => room.answers?.[sUid] || '...')
-        .join(' ');
+      const p1 = (room.answers?.[room.storyOrder?.[0]] || '...').trimEnd().replace(/,+$/, '');
+      const p2 = (room.answers?.[room.storyOrder?.[1]] || '...').trim();
+      const p3 = (room.answers?.[room.storyOrder?.[2]] || '...').trim();
+      const fullStory = `${p1}, ${p2} ${p3}`;
       const storyP = document.createElement('p');
       storyP.className = 'story-preview-full';
       storyP.textContent = fullStory;
@@ -1583,9 +1708,10 @@ function renderActionPanel(room) {
 
       const storyCard = document.createElement('div');
       storyCard.className = 'story-preview-card';
-      const fullStory = (room.storyOrder || [])
-        .map((sUid) => room.answers?.[sUid] || '...')
-        .join(' ');
+      const p1 = (room.answers?.[room.storyOrder?.[0]] || '...').trimEnd().replace(/,+$/, '');
+      const p2 = (room.answers?.[room.storyOrder?.[1]] || '...').trim();
+      const p3 = (room.answers?.[room.storyOrder?.[2]] || '...').trim();
+      const fullStory = `${p1}, ${p2} ${p3}`;
       const storyP = document.createElement('p');
       storyP.className = 'story-preview-full';
       storyP.textContent = fullStory;
@@ -1808,11 +1934,11 @@ function renderModeIntroOverlay(room) {
     },
     quick: {
       title: 'Escribe tus respuestas',
-      desc: 'Sin personajes ni roles: tienen 10 segundos para leer la pregunta y 15 segundos para escribir lo que se les ocurra. Al final votan de forma anónima por la mejor respuesta.'
+      desc: 'Sin personajes ni roles: tienen 10 segundos para leer la pregunta y 20 segundos para escribir lo que se les ocurra. Al final votan de forma anónima por la mejor respuesta.'
     },
     complete: {
       title: 'Modo Completar',
-      desc: 'Sin personajes: cada ronda arman una mini-historia en orden (Inicio → Positivo → Desenlace Malo) con 15s por turno. Al final votan Sí o No si la historia estuvo buena; si gana el Sí, el punto es para el del Desenlace Malo.'
+      desc: 'Sin personajes: cada ronda arman una mini-historia en orden (Inicio → Positivo → Desenlace Malo) con 20s por turno. Al final votan Sí o No si la historia estuvo buena; si gana el Sí, el punto es para el del Desenlace Malo.'
     }
   };
 
@@ -3070,6 +3196,7 @@ async function bootstrap() {
   window.visualViewport?.addEventListener('resize', normalizeViewportScale, { passive: true });
 
   autoClearCacheOnOpen();
+  initCustomSelects();
   bindEvents();
 
   const roomParam = new URLSearchParams(window.location.search).get('room');

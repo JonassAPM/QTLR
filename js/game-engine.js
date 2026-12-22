@@ -648,7 +648,7 @@ export const GameEngine = {
           answers,
           storyTurnIdx: nextIdx,
           phase: finished ? 'voting' : 'writing',
-          phaseEndsAt: finished ? null : Date.now() + 15000
+          phaseEndsAt: finished ? null : Date.now() + 20000
         });
         return;
       }
