@@ -343,9 +343,20 @@ function clearTimers() {
   state.lastTickSecond = null;
 }
 
-function copyRoomCode() {
+async function copyRoomCode() {
   if (!state.roomId) return;
   AudioFX.playClick();
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: '¿Quién tiene la razón?',
+        text: state.roomId
+      });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
   navigator.clipboard?.writeText(state.roomId).then(
     () => {
       showToast(`Código ${state.roomId} copiado`, 'success');
@@ -728,7 +739,7 @@ function renderWaitingView(room) {
   if (order.length < 3) {
     dom.btnStartGame.textContent = `Esperando jugadores · ${order.length}/3`;
   } else {
-    dom.btnStartGame.textContent = 'Abrir el Bar';
+    dom.btnStartGame.textContent = 'Reunir personajes';
   }
 }
 

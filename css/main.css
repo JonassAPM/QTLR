@@ -522,7 +522,7 @@ body::after {
   min-height: 46px;
   padding: 0.72rem 1rem;
   border-radius: var(--radius-md);
-  background: linear-gradient(180deg, rgba(24, 24, 28, 0.96), rgba(14, 14, 18, 0.98));
+  background: var(--bg-canvas);
   border: 1px solid var(--border-medium);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -543,7 +543,7 @@ body::after {
 
 .custom-select-trigger:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.26);
-  background: linear-gradient(180deg, rgba(32, 32, 38, 0.98), rgba(18, 18, 22, 0.99));
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .custom-select-trigger:active:not(:disabled) {
