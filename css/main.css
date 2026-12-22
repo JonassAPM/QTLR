@@ -1201,7 +1201,7 @@ body::after {
 
 .config-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 0.85rem;
   margin-bottom: 1.15rem;
 }
@@ -1343,7 +1343,7 @@ body::after {
 }
 
 .premise-text {
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-size: clamp(1.22rem, 3vw, 1.85rem);
   font-weight: 700;
   line-height: 1.35;
@@ -1467,19 +1467,19 @@ body::after {
 .role-card-front[data-role="pope"],
 .role-card-front[data-role="moral"] {
   border-color: rgba(244, 244, 245, 0.45);
-  box-shadow: var(--shadow-card), var(--glow-white);
+  box-shadow: var(--shadow-card);
 }
 
 .role-card-front[data-role="binladen"],
 .role-card-front[data-role="radical"] {
   border-color: rgba(220, 38, 38, 0.55);
-  box-shadow: var(--shadow-card), var(--glow-red);
+  box-shadow: var(--shadow-card);
 }
 
 .role-card-front[data-role="mandela"],
 .role-card-front[data-role="icono"] {
   border-color: rgba(161, 161, 170, 0.45);
-  box-shadow: var(--shadow-card), var(--glow-silver);
+  box-shadow: var(--shadow-card);
 }
 
 .role-badges-row {
@@ -1619,8 +1619,10 @@ body::after {
 }
 
 .table-player-role {
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-size: 0.94rem;
+  font-weight: 500;
+  line-height: 1.4;
   color: var(--text-primary);
 }
 

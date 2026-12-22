@@ -1080,11 +1080,10 @@ function onPhaseEntered(room, isHost) {
     }
 
     if (isHost) {
-      const nextPhase = mode === 'dignity' ? 'voting' : 'premise';
       const premiseDuration =
         mode === 'quick'
           ? 10000
-          : mode === 'ship' || mode === 'dignity'
+          : mode === 'ship'
             ? null
             : 5000;
       const dealWait =
@@ -1097,9 +1096,9 @@ function onPhaseEntered(room, isHost) {
           : 4000;
       state.hostPhaseTimeout = setTimeout(() => {
         if (room.isLocal) {
-          LocalEngine.advancePhase('dealing', nextPhase, premiseDuration);
+          LocalEngine.advancePhase('dealing', 'premise', premiseDuration);
         } else {
-          GameEngine.advancePhase(room.roomId, 'dealing', nextPhase, premiseDuration);
+          GameEngine.advancePhase(room.roomId, 'dealing', 'premise', premiseDuration);
         }
       }, dealWait);
     }
@@ -1125,20 +1124,24 @@ function onPhaseEntered(room, isHost) {
           ? 'Lee el contexto de la historia (5s)...'
           : mode === 'bomb'
             ? 'Lee la situación comprometedora (5s)...'
-            : mode === 'ship'
-              ? 'Lee tu secreto en privado y toca Continuar.'
-              : 'Lee la premisa y asume tu papel.';
+            : mode === 'dignity'
+              ? 'Lee la pregunta y piensa con tus valores reales (5s)...'
+              : mode === 'ship'
+                ? 'Lee tu secreto en privado y toca Continuar.'
+                : 'Lee la premisa y asume tu papel.';
 
-    if (mode === 'quick' || mode === 'complete' || mode === 'bomb') {
+    if (mode === 'quick' || mode === 'complete' || mode === 'bomb' || mode === 'dignity') {
       const waitSecs = mode === 'quick' ? 10 : 5;
+      const targetNext = mode === 'dignity' ? 'voting' : 'writing';
+      const nextDuration = mode === 'dignity' || room.isLocal ? null : 20000;
       if (room.phaseEndsAt) {
         dom.timerContainer.classList.remove('hidden');
         startCountdownTimer(waitSecs, room.phaseEndsAt, () => {
           if (isHost) {
             if (room.isLocal) {
-              LocalEngine.advancePhase('premise', 'writing', null);
+              LocalEngine.advancePhase('premise', targetNext, null);
             } else {
-              GameEngine.advancePhase(room.roomId, 'premise', 'writing', 20000);
+              GameEngine.advancePhase(room.roomId, 'premise', targetNext, nextDuration);
             }
           }
         });
