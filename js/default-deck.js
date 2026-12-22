@@ -2062,3 +2062,20 @@ export function createDefaultDeck() {
     used: false
   }));
 }
+
+export function createModeDeck(mode = 'classic') {
+  const sourceMap = {
+    classic: { list: BASE_PREMISES, prefix: 'c' },
+    quick: { list: BASE_PREMISES, prefix: 'q' },
+    complete: { list: STORY_PROMPTS, prefix: 'st' },
+    ship: { list: SHIP_DILEMMAS, prefix: 'sh' },
+    dignity: { list: DIGNITY_QUESTIONS, prefix: 'dg' },
+    bomb: { list: BOMB_SITUATIONS, prefix: 'bm' }
+  };
+  const cfg = sourceMap[mode] || sourceMap.classic;
+  return cfg.list.map((text, index) => ({
+    id: `${cfg.prefix}_${String(index + 1).padStart(2, '0')}`,
+    text,
+    used: false
+  }));
+}

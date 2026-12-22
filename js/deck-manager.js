@@ -35,8 +35,14 @@ export const DeckManager = {
     };
 
     const roomRef = doc(db, 'rooms', roomId);
-    await updateDoc(roomRef, {
-      deck: arrayUnion(newCard)
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) throw new Error('La sala ya no existe.');
+      const data = snap.data();
+      const mode = data.gameMode || 'classic';
+      const updatedDeck = [...(data.deck || []), newCard];
+      const modeDecks = { ...(data.modeDecks || {}), [mode]: updatedDeck };
+      tx.update(roomRef, { deck: updatedDeck, modeDecks });
     });
 
     return newCard;
@@ -57,7 +63,8 @@ export const DeckManager = {
       const snap = await tx.get(roomRef);
       if (!snap.exists()) throw new Error('La sala ya no existe.');
 
-      const deck = snap.data().deck || [];
+      const data = snap.data();
+      const deck = data.deck || [];
       const duplicate = deck.some(
         (c) => c.id !== cardId && c.text.toLowerCase() === check.value.toLowerCase()
       );
@@ -68,8 +75,10 @@ export const DeckManager = {
       const updatedDeck = deck.map((card) =>
         card.id === cardId ? { ...card, text: check.value } : card
       );
+      const mode = data.gameMode || 'classic';
+      const modeDecks = { ...(data.modeDecks || {}), [mode]: updatedDeck };
 
-      tx.update(roomRef, { deck: updatedDeck });
+      tx.update(roomRef, { deck: updatedDeck, modeDecks });
     });
   },
 
@@ -83,13 +92,16 @@ export const DeckManager = {
       const snap = await tx.get(roomRef);
       if (!snap.exists()) throw new Error('La sala ya no existe.');
 
-      const deck = snap.data().deck || [];
+      const data = snap.data();
+      const deck = data.deck || [];
       if (deck.length <= Security.MIN_CARDS) {
         throw new Error(`Debe haber al menos ${Security.MIN_CARDS} cartas en el mazo.`);
       }
 
       const updatedDeck = deck.filter((card) => card.id !== cardId);
-      tx.update(roomRef, { deck: updatedDeck });
+      const mode = data.gameMode || 'classic';
+      const modeDecks = { ...(data.modeDecks || {}), [mode]: updatedDeck };
+      tx.update(roomRef, { deck: updatedDeck, modeDecks });
     });
   },
 
@@ -135,8 +147,16 @@ export const DeckManager = {
     }
 
     const roomRef = doc(db, 'rooms', roomId);
-    await updateDoc(roomRef, {
-      deck: result.deck
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) throw new Error('La sala ya no existe.');
+      const data = snap.data();
+      const mode = data.gameMode || 'classic';
+      const modeDecks = { ...(data.modeDecks || {}), [mode]: result.deck };
+      tx.update(roomRef, {
+        deck: result.deck,
+        modeDecks
+      });
     });
 
     return result.deck.length;

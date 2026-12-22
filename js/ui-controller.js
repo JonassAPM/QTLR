@@ -38,7 +38,17 @@ const state = {
   localActivePlayerUid: 'local_p1'
 };
 
+const MODE_DISPLAY_NAMES = {
+  classic: 'Clásico',
+  quick: 'Escribe tus respuestas',
+  complete: 'Completar',
+  ship: '¿A quién tiras del barco?',
+  dignity: 'Subasta de Dignidad',
+  bomb: 'El peor desenlace'
+};
+
 const dom = {
+  brandTitle: document.querySelector('.brand-title'),
   banner: document.getElementById('global-status-banner'),
   btnRoomPill: document.getElementById('btn-room-pill'),
   topbarRoomCode: document.getElementById('topbar-room-code'),
@@ -2600,6 +2610,13 @@ function syncTopbarRoomState() {
   const inRoom = Boolean(state.roomId);
   dom.btnClearCache?.classList.toggle('hidden', inRoom);
   dom.btnTopbarBack?.classList.toggle('hidden', !inRoom);
+
+  const isPlaying = state.roomData?.status === 'playing';
+  if (dom.brandTitle) {
+    dom.brandTitle.textContent = isPlaying
+      ? MODE_DISPLAY_NAMES[state.roomData?.gameMode || 'classic'] || 'QTLR'
+      : 'QTLR';
+  }
 }
 
 function enterRoom(roomId) {
@@ -2624,6 +2641,7 @@ function enterRoom(roomId) {
       }
 
       state.roomData = roomData;
+      syncTopbarRoomState();
       AudioFX.setMusicMode(roomData.status === 'playing' ? 'game' : 'menu');
 
       const showPillInGame =
@@ -3084,10 +3102,15 @@ function bindEvents() {
   });
 
   dom.selectLocalGameMode?.addEventListener('change', () => {
+    const mode = dom.selectLocalGameMode.value;
+    LocalEngine.setPendingMode(mode);
+    if (dom.localDeckCount) {
+      dom.localDeckCount.textContent = String(LocalEngine.getPendingDeck(mode).length);
+    }
     syncRoundOptionsForMode(
       dom.selectLocalRounds,
       dom.inputLocalCustomRounds,
-      dom.selectLocalGameMode.value
+      mode
     );
   });
 
@@ -3113,6 +3136,7 @@ function bindEvents() {
 
       LocalEngine.subscribe((roomData) => {
         state.roomData = roomData;
+        syncTopbarRoomState();
         AudioFX.setMusicMode(roomData.status === 'playing' ? 'game' : 'menu');
         dom.btnRoomPill.classList.add('hidden');
 

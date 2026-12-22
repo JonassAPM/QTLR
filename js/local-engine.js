@@ -4,13 +4,9 @@
  */
 
 import {
-  createDefaultDeck,
-  STORY_PROMPTS,
+  createModeDeck,
   STORY_ROLE_IDS,
-  SHIP_DILEMMAS,
-  SHIP_SECRETS,
-  DIGNITY_QUESTIONS,
-  BOMB_SITUATIONS
+  SHIP_SECRETS
 } from './default-deck.js';
 import {
   assignRoundIdentities,
@@ -24,7 +20,8 @@ import { Security } from './security.js';
 export const LocalEngine = {
   room: null,
   onUpdateCallback: null,
-  pendingDeck: createDefaultDeck(),
+  pendingMode: 'classic',
+  pendingDecks: {},
 
   emit() {
     if (this.onUpdateCallback && this.room) {
@@ -41,8 +38,17 @@ export const LocalEngine = {
     this.room = null;
   },
 
-  getPendingDeck() {
-    return this.pendingDeck;
+  setPendingMode(mode = 'classic') {
+    const allowedModes = ['classic', 'quick', 'complete', 'ship', 'dignity', 'bomb'];
+    this.pendingMode = allowedModes.includes(mode) ? mode : 'classic';
+  },
+
+  getPendingDeck(mode = this.pendingMode) {
+    const safeMode = mode || 'classic';
+    if (!this.pendingDecks[safeMode]) {
+      this.pendingDecks[safeMode] = createModeDeck(safeMode);
+    }
+    return this.pendingDecks[safeMode];
   },
 
   createLocalMatch(rawNames, totalRounds, debateDuration, gameMode = 'classic') {
@@ -61,13 +67,14 @@ export const LocalEngine = {
       throw new Error('Los 3 jugadores deben tener nombres distintos.');
     }
 
-    const deck = this.pendingDeck.map((c) => ({ ...c, used: false }));
+    const allowedModes = ['classic', 'quick', 'complete', 'ship', 'dignity', 'bomb'];
+    const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
+    this.pendingMode = safeMode;
+
+    const deck = this.getPendingDeck(safeMode).map((c) => ({ ...c, used: false }));
     if (deck.length < Security.MIN_CARDS) {
       throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
     }
-
-    const allowedModes = ['classic', 'quick', 'complete', 'ship', 'dignity', 'bomb'];
-    const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
 
     const maxRounds = Math.max(1, deck.length);
     const clampedRounds =
@@ -144,17 +151,18 @@ export const LocalEngine = {
   startRound() {
     if (!this.room) return;
 
-    if (this.room.gameMode === 'complete') {
-      let usedPrompts = [...(this.room.usedStoryPrompts || [])];
-      let available = STORY_PROMPTS.filter((p) => !usedPrompts.includes(p));
-      if (available.length === 0) {
-        usedPrompts = [];
-        available = STORY_PROMPTS;
-      }
-      const chosenPrompt =
-        available[Math.floor(Math.random() * available.length)];
-      usedPrompts.push(chosenPrompt);
+    let deck = [...(this.room.deck || [])];
+    let unused = deck.filter((c) => !c.used);
+    if (unused.length === 0) {
+      deck = deck.map((c) => ({ ...c, used: false }));
+      unused = deck;
+    }
+    const chosenCard = unused[Math.floor(Math.random() * unused.length)];
+    const updatedDeck = deck.map((c) =>
+      c.id === chosenCard.id ? { ...c, used: true } : c
+    );
 
+    if (this.room.gameMode === 'complete') {
       const nextRound = (this.room.round || 0) + 1;
       const assignedStoryRoles = assignStoryRoles(
         this.room.players,
@@ -183,36 +191,26 @@ export const LocalEngine = {
         ...this.room,
         status: 'playing',
         phase: 'dealing',
-        round: (this.room.round || 0) + 1,
+        round: nextRound,
         phaseEndsAt: Date.now() + 4000,
         players: updatedPlayers,
-        currentPremise: { id: `story_${Date.now()}`, text: chosenPrompt },
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         storyOrder,
         storyTurnIdx: 0,
-        usedStoryPrompts: usedPrompts,
         answers: {},
         localWriting: { writerIdx: 0, ready: false },
         votes: {},
         localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
         lastRoundWinner: null,
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
       this.emit();
       return;
     }
 
     if (this.room.gameMode === 'ship') {
-      let usedDilemmas = [...(this.room.usedShipDilemmas || [])];
-      let availDilemmas = SHIP_DILEMMAS.filter((d) => !usedDilemmas.includes(d));
-      if (availDilemmas.length === 0) {
-        usedDilemmas = [];
-        availDilemmas = SHIP_DILEMMAS;
-      }
-      const chosenDilemma =
-        availDilemmas[Math.floor(Math.random() * availDilemmas.length)];
-      usedDilemmas.push(chosenDilemma);
-
       let usedSecrets = [...(this.room.usedShipSecrets || [])];
       let availSecrets = SHIP_SECRETS.filter((s) => !usedSecrets.includes(s));
       if (availSecrets.length < this.room.playerOrder.length) {
@@ -241,8 +239,7 @@ export const LocalEngine = {
         round: (this.room.round || 0) + 1,
         phaseEndsAt: Date.now() + 2000,
         players: updatedPlayers,
-        currentPremise: { id: `ship_${Date.now()}`, text: chosenDilemma },
-        usedShipDilemmas: usedDilemmas,
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         usedShipSecrets: usedSecrets,
         localSecrets: { readerIdx: 0, ready: false },
         answers: {},
@@ -251,23 +248,14 @@ export const LocalEngine = {
         lastRoundWinner: null,
         lastRoundSacrificed: null,
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
       this.emit();
       return;
     }
 
     if (this.room.gameMode === 'dignity') {
-      let usedDignity = [...(this.room.usedDignityQuestions || [])];
-      let availDignity = DIGNITY_QUESTIONS.filter((q) => !usedDignity.includes(q));
-      if (availDignity.length === 0) {
-        usedDignity = [];
-        availDignity = DIGNITY_QUESTIONS;
-      }
-      const chosenQ =
-        availDignity[Math.floor(Math.random() * availDignity.length)];
-      usedDignity.push(chosenQ);
-
       const updatedPlayers = { ...this.room.players };
       this.room.playerOrder.forEach((pUid) => {
         updatedPlayers[pUid] = {
@@ -287,30 +275,21 @@ export const LocalEngine = {
         round: (this.room.round || 0) + 1,
         phaseEndsAt: Date.now() + 2000,
         players: updatedPlayers,
-        currentPremise: { id: `dignity_${Date.now()}`, text: chosenQ },
-        usedDignityQuestions: usedDignity,
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         answers: {},
         votes: {},
         localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
         lastRoundWinner: null,
         lastRoundYesUids: [],
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
       this.emit();
       return;
     }
 
     if (this.room.gameMode === 'bomb') {
-      let usedBomb = [...(this.room.usedBombSituations || [])];
-      let availBomb = BOMB_SITUATIONS.filter((s) => !usedBomb.includes(s));
-      if (availBomb.length === 0) {
-        usedBomb = [];
-        availBomb = BOMB_SITUATIONS;
-      }
-      const chosenSit = availBomb[Math.floor(Math.random() * availBomb.length)];
-      usedBomb.push(chosenSit);
-
       const updatedPlayers = { ...this.room.players };
       this.room.playerOrder.forEach((pUid) => {
         updatedPlayers[pUid] = {
@@ -330,8 +309,7 @@ export const LocalEngine = {
         round: (this.room.round || 0) + 1,
         phaseEndsAt: Date.now() + 2000,
         players: updatedPlayers,
-        currentPremise: { id: `bomb_${Date.now()}`, text: chosenSit },
-        usedBombSituations: usedBomb,
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         bombAssigned: {},
         answers: {},
         localWriting: { writerIdx: 0, ready: false },
@@ -339,23 +317,12 @@ export const LocalEngine = {
         localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
         lastRoundWinner: null,
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
       this.emit();
       return;
     }
-
-    let deck = [...(this.room.deck || [])];
-    let unused = deck.filter((c) => !c.used);
-    if (unused.length === 0) {
-      deck = deck.map((c) => ({ ...c, used: false }));
-      unused = deck;
-    }
-
-    const chosenCard = unused[Math.floor(Math.random() * unused.length)];
-    const updatedDeck = deck.map((c) =>
-      c.id === chosenCard.id ? { ...c, used: true } : c
-    );
 
     const isQuick = this.room.gameMode === 'quick';
     const updatedPlayers = { ...this.room.players };
@@ -944,15 +911,17 @@ export const LocalEngine = {
 
   // Gestión de mazo local (en sala de configuración o en partida)
   getActiveDeck() {
-    return this.room ? this.room.deck : this.pendingDeck;
+    return this.room ? this.room.deck : this.getPendingDeck(this.pendingMode);
   },
 
   setActiveDeck(nextDeck) {
     if (this.room) {
+      const mode = this.room.gameMode || 'classic';
+      this.pendingDecks[mode] = nextDeck;
       this.room = { ...this.room, deck: nextDeck };
       this.emit();
     } else {
-      this.pendingDeck = nextDeck;
+      this.pendingDecks[this.pendingMode] = nextDeck;
     }
   },
 

@@ -16,15 +16,12 @@ import {
 } from './firebase-config.js';
 import {
   createDefaultDeck,
+  createModeDeck,
   CHARACTERS,
   CATEGORY_IDS,
   STANCE_IDS,
   STORY_ROLE_IDS,
-  STORY_PROMPTS,
-  SHIP_DILEMMAS,
-  SHIP_SECRETS,
-  DIGNITY_QUESTIONS,
-  BOMB_SITUATIONS
+  SHIP_SECRETS
 } from './default-deck.js';
 import { Security } from './security.js';
 
@@ -218,7 +215,8 @@ export const GameEngine = {
       lastRoundVotes: {},
       accusation: null,
       lastAccusationResult: null,
-      deck: createDefaultDeck()
+      deck: createModeDeck('classic'),
+      modeDecks: {}
     };
 
     await setDoc(doc(db, 'rooms', roomId), roomData);
@@ -419,7 +417,15 @@ export const GameEngine = {
       if (data.hostUid !== uid) {
         throw new Error('Solo el anfitrión puede cambiar la configuración.');
       }
-      const maxRounds = Math.max(1, (data.deck?.length) || 86);
+      const prevMode = data.gameMode || 'classic';
+      const modeDecks = { ...(data.modeDecks || {}), [prevMode]: data.deck || [] };
+      const nextDeck =
+        safeMode === prevMode
+          ? data.deck || createModeDeck(safeMode)
+          : modeDecks[safeMode] || createModeDeck(safeMode);
+      modeDecks[safeMode] = nextDeck;
+
+      const maxRounds = Math.max(1, nextDeck.length || 86);
       const clampedRounds =
         safeMode === 'complete'
           ? normalizeCompleteRounds(totalRounds, maxRounds)
@@ -428,23 +434,31 @@ export const GameEngine = {
         totalRounds: clampedRounds,
         debateDuration: safeDuration,
         allowSpectators: Boolean(allowSpectators),
-        gameMode: safeMode
+        gameMode: safeMode,
+        deck: nextDeck,
+        modeDecks
       });
     });
   },
 
   buildRoundStartPatch(data, playerOrder) {
-    if (data.gameMode === 'complete') {
-      let usedPrompts = [...(data.usedStoryPrompts || [])];
-      let available = STORY_PROMPTS.filter((p) => !usedPrompts.includes(p));
-      if (available.length === 0) {
-        usedPrompts = [];
-        available = STORY_PROMPTS;
-      }
-      const chosenPrompt =
-        available[Math.floor(Math.random() * available.length)];
-      usedPrompts.push(chosenPrompt);
+    let deck = [...(data.deck || [])];
+    if (deck.length < Security.MIN_CARDS) {
+      throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
+    }
 
+    let unused = deck.filter((c) => !c.used);
+    if (unused.length === 0) {
+      deck = deck.map((c) => ({ ...c, used: false }));
+      unused = deck;
+    }
+
+    const chosenCard = unused[Math.floor(Math.random() * unused.length)];
+    const updatedDeck = deck.map((c) =>
+      c.id === chosenCard.id ? { ...c, used: true } : c
+    );
+
+    if (data.gameMode === 'complete') {
       const nextRound = (data.round || 0) + 1;
       const assignedStoryRoles = assignStoryRoles(data.players, playerOrder, nextRound);
       const updatedPlayers = { ...data.players };
@@ -468,33 +482,23 @@ export const GameEngine = {
       return {
         status: 'playing',
         phase: 'dealing',
-        round: (data.round || 0) + 1,
+        round: nextRound,
         phaseEndsAt: Date.now() + 4000,
         players: updatedPlayers,
-        currentPremise: { id: `story_${Date.now()}`, text: chosenPrompt },
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         storyOrder,
         storyTurnIdx: 0,
-        usedStoryPrompts: usedPrompts,
         introDismissed: {},
         answers: {},
         votes: {},
         lastRoundWinner: null,
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
     }
 
     if (data.gameMode === 'ship') {
-      let usedDilemmas = [...(data.usedShipDilemmas || [])];
-      let availDilemmas = SHIP_DILEMMAS.filter((d) => !usedDilemmas.includes(d));
-      if (availDilemmas.length === 0) {
-        usedDilemmas = [];
-        availDilemmas = SHIP_DILEMMAS;
-      }
-      const chosenDilemma =
-        availDilemmas[Math.floor(Math.random() * availDilemmas.length)];
-      usedDilemmas.push(chosenDilemma);
-
       let usedSecrets = [...(data.usedShipSecrets || [])];
       let availSecrets = SHIP_SECRETS.filter((s) => !usedSecrets.includes(s));
       if (availSecrets.length < playerOrder.length) {
@@ -522,8 +526,7 @@ export const GameEngine = {
         round: (data.round || 0) + 1,
         phaseEndsAt: Date.now() + 2500,
         players: updatedPlayers,
-        currentPremise: { id: `ship_${Date.now()}`, text: chosenDilemma },
-        usedShipDilemmas: usedDilemmas,
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         usedShipSecrets: usedSecrets,
         shipSecretsReady: {},
         introDismissed: {},
@@ -532,21 +535,12 @@ export const GameEngine = {
         lastRoundWinner: null,
         lastRoundSacrificed: null,
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
     }
 
     if (data.gameMode === 'dignity') {
-      let usedDignity = [...(data.usedDignityQuestions || [])];
-      let availDignity = DIGNITY_QUESTIONS.filter((q) => !usedDignity.includes(q));
-      if (availDignity.length === 0) {
-        usedDignity = [];
-        availDignity = DIGNITY_QUESTIONS;
-      }
-      const chosenQ =
-        availDignity[Math.floor(Math.random() * availDignity.length)];
-      usedDignity.push(chosenQ);
-
       const updatedPlayers = { ...data.players };
       playerOrder.forEach((pUid) => {
         updatedPlayers[pUid] = {
@@ -565,28 +559,19 @@ export const GameEngine = {
         round: (data.round || 0) + 1,
         phaseEndsAt: Date.now() + 2000,
         players: updatedPlayers,
-        currentPremise: { id: `dignity_${Date.now()}`, text: chosenQ },
-        usedDignityQuestions: usedDignity,
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         introDismissed: {},
         answers: {},
         votes: {},
         lastRoundWinner: null,
         lastRoundYesUids: [],
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
     }
 
     if (data.gameMode === 'bomb') {
-      let usedBomb = [...(data.usedBombSituations || [])];
-      let availBomb = BOMB_SITUATIONS.filter((s) => !usedBomb.includes(s));
-      if (availBomb.length === 0) {
-        usedBomb = [];
-        availBomb = BOMB_SITUATIONS;
-      }
-      const chosenSit = availBomb[Math.floor(Math.random() * availBomb.length)];
-      usedBomb.push(chosenSit);
-
       const updatedPlayers = { ...data.players };
       playerOrder.forEach((pUid) => {
         updatedPlayers[pUid] = {
@@ -605,33 +590,17 @@ export const GameEngine = {
         round: (data.round || 0) + 1,
         phaseEndsAt: Date.now() + 2000,
         players: updatedPlayers,
-        currentPremise: { id: `bomb_${Date.now()}`, text: chosenSit },
-        usedBombSituations: usedBomb,
+        currentPremise: { id: chosenCard.id, text: chosenCard.text },
         bombAssigned: {},
         introDismissed: {},
         answers: {},
         votes: {},
         lastRoundWinner: null,
         lastRoundVotes: {},
-        accusation: null
+        accusation: null,
+        deck: updatedDeck
       };
     }
-
-    let deck = [...(data.deck || [])];
-    if (deck.length < Security.MIN_CARDS) {
-      throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
-    }
-
-    let unused = deck.filter((c) => !c.used);
-    if (unused.length === 0) {
-      deck = deck.map((c) => ({ ...c, used: false }));
-      unused = deck;
-    }
-
-    const chosenCard = unused[Math.floor(Math.random() * unused.length)];
-    const updatedDeck = deck.map((c) =>
-      c.id === chosenCard.id ? { ...c, used: true } : c
-    );
 
     const isQuick = data.gameMode === 'quick';
     const updatedPlayers = { ...data.players };
