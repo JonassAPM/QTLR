@@ -732,10 +732,8 @@ function renderGameView(room) {
   if (room.phase === 'intro') {
     dom.premiseText.textContent = 'Preparando la mesa...';
     dom.phaseInstruction.textContent = 'Lee cómo se juega este modo y cierra el aviso.';
-    return;
-  }
-
-  if (room.phase === 'dealing') {
+    dom.btnGoVoting.classList.add('hidden');
+  } else if (room.phase === 'dealing') {
     dom.premiseText.textContent = 'Barajando personalidades históricas...';
     dom.phaseInstruction.textContent = 'Prepárate para defender lo indefendible.';
     dom.btnGoVoting.classList.add('hidden');
