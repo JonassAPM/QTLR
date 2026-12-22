@@ -138,6 +138,7 @@ export const GameEngine = {
       roomId,
       hostUid: uid,
       allowSpectators: false,
+      writeMode: false,
       status: 'waiting',
       phase: 'waiting',
       round: 0,
@@ -163,6 +164,7 @@ export const GameEngine = {
       spectators: {},
       playerOrder: [uid],
       currentPremise: null,
+      answers: {},
       votes: {},
       lastRoundWinner: null,
       lastRoundVotes: {},
@@ -353,7 +355,7 @@ export const GameEngine = {
     }
   },
 
-  async updateSettings(roomId, totalRounds, debateDuration, allowSpectators) {
+  async updateSettings(roomId, totalRounds, debateDuration, allowSpectators, writeMode = false) {
     const uid = this.getCurrentUid();
     if (!uid) throw new Error('Sesión no autenticada.');
 
@@ -377,7 +379,8 @@ export const GameEngine = {
       tx.update(roomRef, {
         totalRounds: clampedRounds,
         debateDuration: safeDuration,
-        allowSpectators: Boolean(allowSpectators)
+        allowSpectators: Boolean(allowSpectators),
+        writeMode: Boolean(writeMode)
       });
     });
   },
@@ -443,6 +446,7 @@ export const GameEngine = {
         phaseEndsAt: Date.now() + 4000,
         players: updatedPlayers,
         currentPremise: { id: chosenCard.id, text: chosenCard.text },
+        answers: {},
         votes: {},
         lastRoundWinner: null,
         lastRoundVotes: {},
@@ -467,6 +471,32 @@ export const GameEngine = {
       tx.update(roomRef, {
         phase: nextPhase,
         phaseEndsAt: durationMs ? Date.now() + durationMs : null
+      });
+    });
+  },
+
+  async submitAnswer(roomId, rawText) {
+    Security.assertRateLimit('submitAnswer', 400);
+    const myUid = this.getCurrentUid();
+    if (!myUid) throw new Error('Sesión no autenticada.');
+
+    const clean = Security.sanitizeText(rawText || '', 160) || '(Sin respuesta)';
+    const roomRef = doc(db, 'rooms', roomId);
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) throw new Error('La sala ya no existe.');
+      const data = snap.data();
+      if (data.phase !== 'writing') return;
+      if (!data.players?.[myUid]) throw new Error('Solo los 3 jugadores pueden responder.');
+
+      const answers = { ...(data.answers || {}), [myUid]: clean };
+      const allAnswered = Object.keys(answers).length >= (data.playerOrder || []).length;
+
+      tx.update(roomRef, {
+        answers,
+        phase: allAnswered ? 'voting' : 'writing',
+        phaseEndsAt: allAnswered ? null : data.phaseEndsAt
       });
     });
   },
@@ -572,6 +602,7 @@ export const GameEngine = {
         phaseEndsAt: null,
         players: updatedPlayers,
         currentPremise: null,
+        answers: {},
         votes: {},
         lastRoundWinner: null,
         lastRoundVotes: {},

@@ -31,7 +31,8 @@ service cloud.firestore {
     function settingsUnchanged() {
       return request.resource.data.totalRounds == resource.data.totalRounds
           && request.resource.data.debateDuration == resource.data.debateDuration
-          && request.resource.data.allowSpectators == resource.data.allowSpectators;
+          && request.resource.data.allowSpectators == resource.data.allowSpectators
+          && request.resource.data.writeMode == resource.data.writeMode;
     }
 
     function gameStateUnchanged() {
@@ -41,6 +42,7 @@ service cloud.firestore {
           && request.resource.data.currentPremise == resource.data.currentPremise
           && request.resource.data.deck == resource.data.deck
           && request.resource.data.votes == resource.data.votes
+          && request.resource.data.answers == resource.data.answers
           && request.resource.data.accusation == resource.data.accusation;
     }
 
@@ -103,6 +105,10 @@ service cloud.firestore {
                           || (
                             resource.data.phase == 'voting'
                             && request.resource.data.phase in ['verdict', 'gameover']
+                          )
+                          || (
+                            resource.data.phase == 'writing'
+                            && request.resource.data.phase == 'voting'
                           )
                         )
                       )

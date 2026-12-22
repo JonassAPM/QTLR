@@ -25,6 +25,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  font-synthesis: none;
   line-height: 1.5;
   overflow-x: hidden;
   display: flex;
@@ -107,9 +108,9 @@ body::after {
 .splash-title {
   font-family: var(--font-display);
   font-size: clamp(2.1rem, 6vw, 3.35rem);
-  font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.025em;
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: 0.015em;
   color: var(--text-primary);
 }
 
@@ -183,9 +184,9 @@ body::after {
 
 .brand-title {
   font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -433,8 +434,9 @@ body::after {
 .hero-title {
   font-family: var(--font-display);
   font-size: clamp(1.8rem, 5vw, 2.6rem);
-  font-weight: 700;
-  line-height: 1.15;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  line-height: 1.18;
   margin-bottom: 0.45rem;
   color: var(--text-primary);
 }
@@ -1341,8 +1343,9 @@ body::after {
 
 .role-title {
   font-family: var(--font-display);
-  font-size: 1.3rem;
-  font-weight: 700;
+  font-size: 1.25rem;
+  font-weight: 400;
+  letter-spacing: 0.015em;
   margin-top: 0.25rem;
 }
 
@@ -1897,8 +1900,36 @@ body::after {
 
 .modal-title {
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.18rem;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+}
+
+.write-answer-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.write-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
   font-weight: 700;
+  padding: 0.24rem 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent-red);
+  color: #ffffff;
+}
+
+.write-answer-quote {
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
 }
 
 .modal-body {

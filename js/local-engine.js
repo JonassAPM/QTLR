@@ -31,7 +31,7 @@ export const LocalEngine = {
     return this.pendingDeck;
   },
 
-  createLocalMatch(rawNames, totalRounds, debateDuration) {
+  createLocalMatch(rawNames, totalRounds, debateDuration, writeMode = false) {
     const names = rawNames.map((raw, idx) => {
       const fallback = `Jugador ${idx + 1}`;
       const candidate = raw && raw.trim().length > 0 ? raw : fallback;
@@ -82,6 +82,7 @@ export const LocalEngine = {
       roomId: 'LOCAL',
       hostUid: 'local_p1',
       allowSpectators: false,
+      writeMode: Boolean(writeMode),
       status: 'playing',
       phase: 'waiting',
       round: 0,
@@ -93,6 +94,11 @@ export const LocalEngine = {
       spectators: {},
       playerOrder,
       currentPremise: null,
+      answers: {},
+      localWriting: {
+        writerIdx: 0,
+        ready: false
+      },
       votes: {},
       localVoting: {
         voterIdx: 0,
@@ -152,6 +158,11 @@ export const LocalEngine = {
       phaseEndsAt: Date.now() + 4000,
       players: updatedPlayers,
       currentPremise: { id: chosenCard.id, text: chosenCard.text },
+      answers: {},
+      localWriting: {
+        writerIdx: 0,
+        ready: false
+      },
       votes: {},
       localVoting: {
         voterIdx: 0,
@@ -177,6 +188,15 @@ export const LocalEngine = {
       phaseEndsAt: durationMs ? Date.now() + durationMs : null
     };
 
+    if (nextPhase === 'writing') {
+      patch.answers = {};
+      patch.localWriting = {
+        writerIdx: 0,
+        ready: false
+      };
+      patch.phaseEndsAt = null;
+    }
+
     if (nextPhase === 'voting') {
       patch.votes = {};
       patch.localVoting = {
@@ -187,6 +207,51 @@ export const LocalEngine = {
     }
 
     this.room = { ...this.room, ...patch };
+    this.emit();
+  },
+
+  setLocalWriteReady() {
+    if (!this.room || this.room.phase !== 'writing') return;
+    const lw = this.room.localWriting || { writerIdx: 0, ready: false };
+    this.room = {
+      ...this.room,
+      localWriting: {
+        writerIdx: lw.writerIdx,
+        ready: true
+      },
+      phaseEndsAt: Date.now() + 15000
+    };
+    this.emit();
+  },
+
+  submitAnswer(rawText) {
+    if (!this.room || this.room.phase !== 'writing') return;
+    const lw = this.room.localWriting || { writerIdx: 0, ready: false };
+    const writerUid = this.room.playerOrder[lw.writerIdx];
+    if (!writerUid) return;
+
+    const clean = Security.sanitizeText(rawText || '', 160) || '(Sin respuesta)';
+    const answers = { ...(this.room.answers || {}), [writerUid]: clean };
+    const nextIdx = lw.writerIdx + 1;
+
+    if (nextIdx >= this.room.playerOrder.length) {
+      this.room = {
+        ...this.room,
+        answers,
+        phase: 'voting',
+        phaseEndsAt: null,
+        localWriting: { writerIdx: nextIdx, ready: false },
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] }
+      };
+    } else {
+      this.room = {
+        ...this.room,
+        answers,
+        phaseEndsAt: null,
+        localWriting: { writerIdx: nextIdx, ready: false }
+      };
+    }
     this.emit();
   },
 
@@ -411,6 +476,8 @@ export const LocalEngine = {
       phaseEndsAt: null,
       players: updatedPlayers,
       currentPremise: null,
+      answers: {},
+      localWriting: { writerIdx: 0, ready: false },
       votes: {},
       localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
       lastRoundWinner: null,
