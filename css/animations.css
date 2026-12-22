@@ -3,6 +3,53 @@
    ¿Quién tiene la razón?
    ========================================================================== */
 
+/* Esferas de fondo siempre en movimiento */
+@keyframes orbFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(14vw, 18vh, 0) scale(1.1);
+  }
+  66% {
+    transform: translate3d(4vw, 34vh, 0) scale(0.95);
+  }
+}
+
+@keyframes orbFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  35% {
+    transform: translate3d(-16vw, -18vh, 0) scale(1.12);
+  }
+  70% {
+    transform: translate3d(-6vw, -32vh, 0) scale(0.96);
+  }
+}
+
+body::before {
+  animation: orbFloatA 18s ease-in-out infinite;
+}
+
+body::after {
+  animation: orbFloatB 22s ease-in-out infinite;
+}
+
+/* Pantalla inicial (Splash) */
+.splash-screen:not(.hidden) .splash-content {
+  animation: modalPanelIn 0.42s var(--ease-smooth) both;
+}
+
+.splash-screen.is-leaving {
+  animation: modalFadeOut 0.28s var(--ease-smooth) forwards;
+  pointer-events: none;
+}
+
+.splash-screen.is-leaving .splash-content {
+  animation: modalPanelOut 0.24s var(--ease-smooth) forwards;
+}
+
 /* Transición de vistas SPA */
 @keyframes viewIn {
   from {

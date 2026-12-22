@@ -21,16 +21,28 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,700;1,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&family=Shrikhand&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/animations.css">
 </head>
 <body>
+  <!-- PANTALLA INICIAL (SPLASH) -->
+  <section id="splash-screen" class="splash-screen" aria-labelledby="splash-heading">
+    <div class="splash-content">
+      <span class="splash-badge">QTLR · Debate en la Barra</span>
+      <h1 id="splash-heading" class="splash-title">¿Quién tiene la razón?</h1>
+      <p class="splash-tagline">3 personajes se cruzan en un bar, pero una pregunta los juntará y cambiará el rumbo de la noche.</p>
+      <button id="btn-splash-continue" class="btn btn-primary splash-btn" type="button">
+        Continuar
+      </button>
+    </div>
+  </section>
+
   <header class="topbar">
     <div class="brand">
-      <span class="brand-title">¿Quién tiene la razón?</span>
+      <span class="brand-title">QTLR</span>
     </div>
     <div class="topbar-actions">
       <button id="btn-room-pill" class="room-pill hidden" type="button" title="Copiar código de sala">
@@ -42,6 +54,19 @@
         <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="19" y1="12" x2="5" y2="12"></line>
           <polyline points="12 19 5 12 12 5"></polyline>
+        </svg>
+      </button>
+
+      <button id="btn-mobile-mute" class="icon-btn mobile-mute-btn" type="button" aria-label="Silenciar o activar sonido" title="Silenciar / Activar">
+        <svg id="icon-mobile-sound-on" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-mobile-sound-off" class="svg-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
         </svg>
       </button>
 
@@ -160,7 +185,7 @@
     <section id="view-lobby" class="view active" aria-labelledby="lobby-heading">
       <div class="hero-header">
         <h1 id="lobby-heading" class="hero-title">¿Quién tiene la razón?</h1>
-        <p class="hero-tagline">3 personajes entran a un bar, pero una pregunta los juntará y cambiará el rumbo de la noche.</p>
+        <p class="hero-tagline">3 personajes se cruzan en un bar, pero una pregunta los juntará y cambiará el rumbo de la noche.</p>
       </div>
 
       <div class="lobby-tabs-shell">

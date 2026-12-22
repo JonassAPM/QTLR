@@ -52,10 +52,15 @@ const dom = {
   btnShare: document.getElementById('btn-share'),
   btnClearCache: document.getElementById('btn-clear-cache'),
   btnTopbarBack: document.getElementById('btn-topbar-back'),
+  btnMobileMute: document.getElementById('btn-mobile-mute'),
+  iconMobileSoundOn: document.getElementById('icon-mobile-sound-on'),
+  iconMobileSoundOff: document.getElementById('icon-mobile-sound-off'),
   btnMobileMenu: document.getElementById('btn-mobile-menu'),
   iconMenuOpen: document.getElementById('icon-menu-open'),
   iconMenuClose: document.getElementById('icon-menu-close'),
   topbarMenu: document.getElementById('topbar-menu'),
+  splashScreen: document.getElementById('splash-screen'),
+  btnSplashContinue: document.getElementById('btn-splash-continue'),
   btnFullscreen: document.getElementById('btn-fullscreen'),
   iconFsEnter: document.getElementById('icon-fs-enter'),
   iconFsExit: document.getElementById('icon-fs-exit'),
@@ -354,6 +359,8 @@ function updateAudioUI() {
   const isEffectivelyMuted = muted || master <= 0;
   dom.iconSoundOn.classList.toggle('hidden', isEffectivelyMuted);
   dom.iconSoundOff.classList.toggle('hidden', !isEffectivelyMuted);
+  dom.iconMobileSoundOn?.classList.toggle('hidden', isEffectivelyMuted);
+  dom.iconMobileSoundOff?.classList.toggle('hidden', !isEffectivelyMuted);
 
   const masterPct = muted ? 0 : Math.round(master * 100);
   const sfxPct = Math.round(sfx * 100);
@@ -1485,7 +1492,8 @@ function setupTiltEffect() {
 function bindEvents() {
   updateAudioUI();
 
-  // Desbloquear AudioContext e iniciar música en la primera interacción del usuario
+  // Intentar iniciar música apenas abre el juego y garantizar arranque al primer gesto o en Continuar
+  AudioFX.unlockAndStartMusic();
   const unlockAudio = () => {
     AudioFX.unlockAndStartMusic();
     document.removeEventListener('pointerdown', unlockAudio);
@@ -1494,11 +1502,24 @@ function bindEvents() {
   document.addEventListener('pointerdown', unlockAudio, { passive: true });
   document.addEventListener('keydown', unlockAudio, { passive: true });
 
-  dom.btnMute.addEventListener('click', () => {
+  dom.btnSplashContinue?.addEventListener('click', () => {
+    AudioFX.unlockAndStartMusic();
+    AudioFX.playClick();
+    if (!dom.splashScreen) return;
+    dom.splashScreen.classList.add('is-leaving');
+    setTimeout(() => {
+      dom.splashScreen.classList.add('hidden');
+      dom.splashScreen.classList.remove('is-leaving');
+    }, 280);
+  });
+
+  const handleToggleMute = () => {
     const muted = AudioFX.toggleMute();
     updateAudioUI();
     if (!muted) AudioFX.playClick();
-  });
+  };
+  dom.btnMute.addEventListener('click', handleToggleMute);
+  dom.btnMobileMute?.addEventListener('click', handleToggleMute);
 
   dom.sliderMasterVolume.addEventListener('input', (e) => {
     const pct = Number(e.target.value);
@@ -1555,9 +1576,10 @@ function bindEvents() {
     if (fn) await fn();
   });
 
-  // Menú hamburguesa en móvil
+  // Menú hamburguesa en móvil (al abrirse, se desvanece el mute rápido y aparece el completo dentro)
   const setMobileMenuOpen = (open) => {
     dom.topbarMenu?.classList.toggle('menu-open', open);
+    dom.btnMobileMute?.classList.toggle('is-faded', open);
     dom.iconMenuOpen?.classList.toggle('hidden', open);
     dom.iconMenuClose?.classList.toggle('hidden', !open);
     dom.btnMobileMenu?.setAttribute('aria-expanded', String(open));
