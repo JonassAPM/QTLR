@@ -1371,7 +1371,7 @@ function renderActionPanel(room) {
     return;
   }
 
-  // Fase verdict: muestra quién se quedó el punto y el marcador, SIN revelar quién votó por quién
+  // Fase verdict: muestra quién se quedó el punto y solo los pts totales (sin votos ni quién votó por quién)
   const winnerUid = room.lastRoundWinner;
   const winner = winnerUid ? room.players[winnerUid] : null;
 
@@ -1385,28 +1385,22 @@ function renderActionPanel(room) {
   const list = document.createElement('div');
   list.className = 'verdict-votes-list';
 
-  const tally = {};
-  Object.values(room.lastRoundVotes || {}).forEach((targetUid) => {
-    tally[targetUid] = (tally[targetUid] || 0) + 1;
-  });
-
   const sortedPlayers = (room.playerOrder || [])
     .map((uid) => room.players[uid])
     .filter(Boolean)
-    .sort((a, b) => (tally[b.uid] || 0) - (tally[a.uid] || 0));
+    .sort((a, b) => (b.score || 0) - (a.score || 0));
 
   sortedPlayers.forEach((p, idx) => {
     const row = document.createElement('div');
     row.className = 'verdict-vote-row vote-reveal-item';
-    row.style.animationDelay = `${idx * 0.25}s`;
+    row.style.animationDelay = `${idx * 0.2}s`;
 
-    const votesForPlayer = tally[p.uid] || 0;
     const left = document.createElement('span');
     left.textContent =
       p.uid === winnerUid ? `${p.name} · +1 punto` : p.name;
 
     const right = document.createElement('strong');
-    right.textContent = `${votesForPlayer} ${votesForPlayer === 1 ? 'voto' : 'votos'} · ${p.score || 0} pts`;
+    right.textContent = `${p.score || 0} pts`;
 
     row.append(left, right);
     list.appendChild(row);
@@ -1481,22 +1475,25 @@ function renderAccusationOverlay(room) {
 
   const accuserName = room.players?.[acc.accuserUid]?.name || 'Jugador';
   const targetName = room.players?.[acc.targetUid]?.name || 'Jugador';
-  dom.accusationSummary.textContent = `${accuserName} acusa a ${targetName} de romper una regla. Voten a quién acusan:`;
+  dom.accusationSummary.textContent = `${accuserName} acusa a ${targetName} de romper una regla. Votan los otros 2 jugadores:`;
 
+  const eligibleVoters =
+    acc.eligibleVoters ||
+    (room.playerOrder || []).filter((uid) => uid !== acc.targetUid);
   const votes = acc.votes || {};
   const votesCount = Object.keys(votes).length;
-  const expected = (room.playerOrder || []).length;
+  const expected = eligibleVoters.length;
   dom.accusationProgress.textContent = `${votesCount}/${expected} votos listos...`;
 
   if (room.isLocal) {
     const voterIdx = acc.localVoterIdx ?? 0;
-    const voterUid = (room.playerOrder || [])[voterIdx];
+    const voterUid = eligibleVoters[voterIdx];
     const voter = room.players?.[voterUid];
 
     if (!acc.localReady) {
       const info = document.createElement('p');
       info.className = 'hero-subtitle';
-      info.textContent = `Turno de ${voter?.name || 'Jugador'} · ¿Listo para votar la acusación?`;
+      info.textContent = `Turno de ${voter?.name || 'Jugador'} · ¿Listo para votar la acusación? (${targetName} no vota)`;
 
       const readyBtn = document.createElement('button');
       readyBtn.type = 'button';
@@ -1541,12 +1538,15 @@ function renderAccusationOverlay(room) {
   }
 
   const isPlayer = Boolean(room.players?.[myUid]);
+  const isAccused = myUid === acc.targetUid;
   const myVote = votes[myUid];
 
-  if (!isPlayer) {
+  if (!isPlayer || isAccused) {
     const info = document.createElement('p');
     info.className = 'hero-subtitle';
-    info.textContent = 'Los 3 jugadores están votando la penalización...';
+    info.textContent = isAccused
+      ? 'Has sido acusado. Esperando el voto de los otros 2 jugadores...'
+      : 'Los otros 2 jugadores están votando la penalización...';
     dom.accusationOptions.replaceChildren(info);
     return;
   }

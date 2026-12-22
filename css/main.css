@@ -691,11 +691,19 @@ body::after {
   flex-wrap: wrap;
 }
 
-.local-accuser-row {
+#accuse-pick-list,
+#accusation-options {
   display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.35rem;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.local-accuser-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+  width: 100%;
+  margin-bottom: 0.25rem;
 }
 
 .local-switch-btn {

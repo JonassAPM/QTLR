@@ -675,11 +675,15 @@ export const GameEngine = {
       }
 
       if (!data.players?.[myUid] || !data.players?.[votedUid]) {
-        throw new Error('Solo los 3 jugadores de la mesa pueden votar en la acusación.');
+        throw new Error('Solo los jugadores de la mesa pueden votar en la acusación.');
+      }
+
+      if (myUid === acc.targetUid) {
+        throw new Error('El jugador acusado no puede votar en esta acusación.');
       }
 
       const votes = { ...(acc.votes || {}), [myUid]: votedUid };
-      const expectedVotes = (data.playerOrder || []).length;
+      const expectedVotes = (data.playerOrder || []).filter((uid) => uid !== acc.targetUid).length;
 
       if (Object.keys(votes).length < expectedVotes) {
         tx.update(roomRef, {
@@ -691,7 +695,7 @@ export const GameEngine = {
         return;
       }
 
-      // Si 2 o más jugadores marcan al acusado, se le resta 1 punto al acusado.
+      // Si ambos (2 votos) marcan al acusado, se le resta 1 punto al acusado.
       // Si solo 1 (o ninguno) lo marca, se le resta 1 punto al acusador.
       const targetVotes = Object.values(votes).filter((v) => v === acc.targetUid).length;
       const approved = targetVotes >= 2;

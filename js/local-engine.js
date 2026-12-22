@@ -362,6 +362,7 @@ export const LocalEngine = {
         active: true,
         accuserUid,
         targetUid,
+        eligibleVoters: this.room.playerOrder.filter((uid) => uid !== targetUid),
         pausedPhase: this.room.phase,
         pausedRemainingMs,
         votes: {},
@@ -395,8 +396,10 @@ export const LocalEngine = {
       throw new Error('No hay ninguna acusación activa.');
     }
 
+    const eligibleVoters =
+      acc.eligibleVoters || this.room.playerOrder.filter((uid) => uid !== acc.targetUid);
     const idx = acc.localVoterIdx ?? 0;
-    const voterUid = this.room.playerOrder[idx];
+    const voterUid = eligibleVoters[idx];
     if (!voterUid || !this.room.players[votedUid]) {
       throw new Error('Voto de acusación no válido.');
     }
@@ -404,7 +407,7 @@ export const LocalEngine = {
     const votes = { ...(acc.votes || {}), [voterUid]: votedUid };
     const nextIdx = idx + 1;
 
-    if (nextIdx < this.room.playerOrder.length) {
+    if (nextIdx < eligibleVoters.length) {
       this.room = {
         ...this.room,
         accusation: {
