@@ -424,6 +424,14 @@ function syncRoundOptionsForMode(selectEl, customInputEl, mode, currentVal = nul
     customInputEl.placeholder = 'Ej. 12';
   }
 
+  const durationGroup = selectEl
+    .closest('.config-grid')
+    ?.querySelectorAll('.form-group')?.[1];
+  const configGrid = selectEl.closest('.config-grid');
+  const hideDuration = mode !== 'classic';
+  if (durationGroup) durationGroup.classList.toggle('hidden', hideDuration);
+  if (configGrid) configGrid.style.gridTemplateColumns = hideDuration ? '1fr' : '';
+
   if (currentVal !== null) {
     if (targetPresets.includes(Number(currentVal))) {
       selectEl.value = String(currentVal);
@@ -1799,7 +1807,7 @@ function renderModeIntroOverlay(room) {
       desc: 'Cada ronda recibes un personaje, una clasificación y una postura (A FAVOR, EN CONTRA o IMPARCIAL). Lee tu contexto y debate atacando la hipocresía de los demás.'
     },
     quick: {
-      title: 'Respuestas Rápidas',
+      title: 'Escribe tus respuestas',
       desc: 'Sin personajes ni roles: tienen 10 segundos para leer la pregunta y 15 segundos para escribir lo que se les ocurra. Al final votan de forma anónima por la mejor respuesta.'
     },
     complete: {
