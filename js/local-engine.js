@@ -3,8 +3,8 @@
  * Misma máquina de estados en memoria, sin sala ni código de Firebase.
  */
 
-import { createDefaultDeck } from './default-deck.js';
-import { assignRoundIdentities, shuffleArray } from './game-engine.js';
+import { createDefaultDeck, STORY_PROMPTS, STORY_ROLE_IDS } from './default-deck.js';
+import { assignRoundIdentities, assignStoryRoles, shuffleArray } from './game-engine.js';
 import { Security } from './security.js';
 
 export const LocalEngine = {
@@ -31,7 +31,7 @@ export const LocalEngine = {
     return this.pendingDeck;
   },
 
-  createLocalMatch(rawNames, totalRounds, debateDuration, writeMode = false) {
+  createLocalMatch(rawNames, totalRounds, debateDuration, gameMode = 'classic') {
     const names = rawNames.map((raw, idx) => {
       const fallback = `Jugador ${idx + 1}`;
       const candidate = raw && raw.trim().length > 0 ? raw : fallback;
@@ -77,14 +77,17 @@ export const LocalEngine = {
       };
     });
 
+    const allowedModes = ['classic', 'quick', 'complete'];
+    const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
+
     this.room = {
       isLocal: true,
       roomId: 'LOCAL',
       hostUid: 'local_p1',
       allowSpectators: false,
-      writeMode: Boolean(writeMode),
+      gameMode: safeMode,
       status: 'playing',
-      phase: 'waiting',
+      phase: 'intro',
       round: 0,
       totalRounds: clampedRounds,
       debateDuration: Number(debateDuration),
@@ -94,6 +97,9 @@ export const LocalEngine = {
       spectators: {},
       playerOrder,
       currentPremise: null,
+      storyOrder: [],
+      storyTurnIdx: 0,
+      usedStoryPrompts: [],
       answers: {},
       localWriting: {
         writerIdx: 0,
@@ -112,12 +118,70 @@ export const LocalEngine = {
       deck
     };
 
-    this.startRound();
+    this.emit();
     return this.room;
+  },
+
+  dismissModeIntro() {
+    if (!this.room || this.room.phase !== 'intro') return;
+    this.startRound();
   },
 
   startRound() {
     if (!this.room) return;
+
+    if (this.room.gameMode === 'complete') {
+      let usedPrompts = [...(this.room.usedStoryPrompts || [])];
+      let available = STORY_PROMPTS.filter((p) => !usedPrompts.includes(p));
+      if (available.length === 0) {
+        usedPrompts = [];
+        available = STORY_PROMPTS;
+      }
+      const chosenPrompt =
+        available[Math.floor(Math.random() * available.length)];
+      usedPrompts.push(chosenPrompt);
+
+      const assignedStoryRoles = assignStoryRoles(
+        this.room.players,
+        this.room.playerOrder
+      );
+      const updatedPlayers = { ...this.room.players };
+      const roleToUid = {};
+      this.room.playerOrder.forEach((pUid, idx) => {
+        const sRole = assignedStoryRoles[idx];
+        roleToUid[sRole] = pUid;
+        const prevStoryHist = updatedPlayers[pUid].storyRoleHistory || [];
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          storyRole: sRole,
+          storyRoleHistory: [...prevStoryHist.slice(-4), sRole]
+        };
+      });
+
+      const storyOrder = STORY_ROLE_IDS.map((r) => roleToUid[r]).filter(Boolean);
+
+      this.room = {
+        ...this.room,
+        status: 'playing',
+        phase: 'dealing',
+        round: (this.room.round || 0) + 1,
+        phaseEndsAt: Date.now() + 4000,
+        players: updatedPlayers,
+        currentPremise: { id: `story_${Date.now()}`, text: chosenPrompt },
+        storyOrder,
+        storyTurnIdx: 0,
+        usedStoryPrompts: usedPrompts,
+        answers: {},
+        localWriting: { writerIdx: 0, ready: false },
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
+        lastRoundWinner: null,
+        lastRoundVotes: {},
+        accusation: null
+      };
+      this.emit();
+      return;
+    }
 
     let deck = [...(this.room.deck || [])];
     let unused = deck.filter((c) => !c.used);
@@ -226,18 +290,21 @@ export const LocalEngine = {
 
   submitAnswer(rawText) {
     if (!this.room || this.room.phase !== 'writing') return;
+    const isComplete = this.room.gameMode === 'complete';
+    const order = isComplete ? this.room.storyOrder || [] : this.room.playerOrder;
     const lw = this.room.localWriting || { writerIdx: 0, ready: false };
-    const writerUid = this.room.playerOrder[lw.writerIdx];
+    const writerUid = order[lw.writerIdx];
     if (!writerUid) return;
 
     const clean = Security.sanitizeText(rawText || '', 160) || '(Sin respuesta)';
     const answers = { ...(this.room.answers || {}), [writerUid]: clean };
     const nextIdx = lw.writerIdx + 1;
 
-    if (nextIdx >= this.room.playerOrder.length) {
+    if (nextIdx >= order.length) {
       this.room = {
         ...this.room,
         answers,
+        storyTurnIdx: nextIdx,
         phase: 'voting',
         phaseEndsAt: null,
         localWriting: { writerIdx: nextIdx, ready: false },
@@ -248,6 +315,7 @@ export const LocalEngine = {
       this.room = {
         ...this.room,
         answers,
+        storyTurnIdx: nextIdx,
         phaseEndsAt: null,
         localWriting: { writerIdx: nextIdx, ready: false }
       };
@@ -467,18 +535,22 @@ export const LocalEngine = {
         stanceId: null,
         roleHistory: [],
         categoryHistory: [],
-        stanceHistory: []
+        stanceHistory: [],
+        storyRole: null,
+        storyRoleHistory: []
       };
     });
 
     this.room = {
       ...this.room,
       status: 'playing',
-      phase: 'waiting',
+      phase: 'intro',
       round: 0,
       phaseEndsAt: null,
       players: updatedPlayers,
       currentPremise: null,
+      storyOrder: [],
+      storyTurnIdx: 0,
       answers: {},
       localWriting: { writerIdx: 0, ready: false },
       votes: {},
@@ -489,7 +561,7 @@ export const LocalEngine = {
       lastAccusationResult: null,
       deck: this.room.deck.map((c) => ({ ...c, used: false }))
     };
-    this.startRound();
+    this.emit();
   },
 
   // Gestión de mazo local (en sala de configuración o en partida)

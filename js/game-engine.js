@@ -18,7 +18,9 @@ import {
   createDefaultDeck,
   CHARACTERS,
   CATEGORY_IDS,
-  STANCE_IDS
+  STANCE_IDS,
+  STORY_ROLE_IDS,
+  STORY_PROMPTS
 } from './default-deck.js';
 import { Security } from './security.js';
 
@@ -111,6 +113,15 @@ export function assignRoundIdentities(players, playerOrder) {
   return { assignedCategories, assignedRoles, assignedStances };
 }
 
+export function assignStoryRoles(players, playerOrder) {
+  return pickDistinctPermutation(
+    STORY_ROLE_IDS,
+    players,
+    playerOrder,
+    'storyRoleHistory'
+  );
+}
+
 export const GameEngine = {
   unsubscribeRoom: null,
 
@@ -138,7 +149,7 @@ export const GameEngine = {
       roomId,
       hostUid: uid,
       allowSpectators: false,
-      writeMode: false,
+      gameMode: 'classic',
       status: 'waiting',
       phase: 'waiting',
       round: 0,
@@ -164,6 +175,10 @@ export const GameEngine = {
       spectators: {},
       playerOrder: [uid],
       currentPremise: null,
+      storyOrder: [],
+      storyTurnIdx: 0,
+      usedStoryPrompts: [],
+      introDismissed: {},
       answers: {},
       votes: {},
       lastRoundWinner: null,
@@ -355,13 +370,15 @@ export const GameEngine = {
     }
   },
 
-  async updateSettings(roomId, totalRounds, debateDuration, allowSpectators, writeMode = false) {
+  async updateSettings(roomId, totalRounds, debateDuration, allowSpectators, gameMode = 'classic') {
     const uid = this.getCurrentUid();
     if (!uid) throw new Error('Sesión no autenticada.');
 
     const allowedDurations = [0, 45, 60, 90];
     const parsedDuration = Number(debateDuration);
     const safeDuration = allowedDurations.includes(parsedDuration) ? parsedDuration : 60;
+    const allowedModes = ['classic', 'quick', 'complete'];
+    const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
 
     const roomRef = doc(db, 'rooms', roomId);
     await runTransaction(db, async (tx) => {
@@ -380,9 +397,109 @@ export const GameEngine = {
         totalRounds: clampedRounds,
         debateDuration: safeDuration,
         allowSpectators: Boolean(allowSpectators),
-        writeMode: Boolean(writeMode)
+        gameMode: safeMode
       });
     });
+  },
+
+  buildRoundStartPatch(data, playerOrder) {
+    if (data.gameMode === 'complete') {
+      let usedPrompts = [...(data.usedStoryPrompts || [])];
+      let available = STORY_PROMPTS.filter((p) => !usedPrompts.includes(p));
+      if (available.length === 0) {
+        usedPrompts = [];
+        available = STORY_PROMPTS;
+      }
+      const chosenPrompt =
+        available[Math.floor(Math.random() * available.length)];
+      usedPrompts.push(chosenPrompt);
+
+      const assignedStoryRoles = assignStoryRoles(data.players, playerOrder);
+      const updatedPlayers = { ...data.players };
+      const roleToUid = {};
+      playerOrder.forEach((pUid, idx) => {
+        const sRole = assignedStoryRoles[idx];
+        roleToUid[sRole] = pUid;
+        const prevStoryHist = updatedPlayers[pUid].storyRoleHistory || [];
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          storyRole: sRole,
+          storyRoleHistory: [...prevStoryHist.slice(-4), sRole]
+        };
+      });
+
+      const storyOrder = STORY_ROLE_IDS.map((r) => roleToUid[r]).filter(Boolean);
+
+      return {
+        status: 'playing',
+        phase: 'dealing',
+        round: (data.round || 0) + 1,
+        phaseEndsAt: Date.now() + 4000,
+        players: updatedPlayers,
+        currentPremise: { id: `story_${Date.now()}`, text: chosenPrompt },
+        storyOrder,
+        storyTurnIdx: 0,
+        usedStoryPrompts: usedPrompts,
+        introDismissed: {},
+        answers: {},
+        votes: {},
+        lastRoundWinner: null,
+        lastRoundVotes: {},
+        accusation: null
+      };
+    }
+
+    let deck = [...(data.deck || [])];
+    if (deck.length < Security.MIN_CARDS) {
+      throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
+    }
+
+    let unused = deck.filter((c) => !c.used);
+    if (unused.length === 0) {
+      deck = deck.map((c) => ({ ...c, used: false }));
+      unused = deck;
+    }
+
+    const chosenCard = unused[Math.floor(Math.random() * unused.length)];
+    const updatedDeck = deck.map((c) =>
+      c.id === chosenCard.id ? { ...c, used: true } : c
+    );
+
+    const { assignedCategories, assignedRoles, assignedStances } = assignRoundIdentities(
+      data.players,
+      playerOrder
+    );
+    const updatedPlayers = { ...data.players };
+    playerOrder.forEach((pUid, idx) => {
+      const prevRoleHistory = updatedPlayers[pUid].roleHistory || [];
+      const prevCatHistory = updatedPlayers[pUid].categoryHistory || [];
+      const prevStanceHistory = updatedPlayers[pUid].stanceHistory || [];
+      updatedPlayers[pUid] = {
+        ...updatedPlayers[pUid],
+        roleId: assignedRoles[idx],
+        categoryId: assignedCategories[idx],
+        stanceId: assignedStances[idx],
+        roleHistory: [...prevRoleHistory.slice(-5), assignedRoles[idx]],
+        categoryHistory: [...prevCatHistory.slice(-4), assignedCategories[idx]],
+        stanceHistory: [...prevStanceHistory.slice(-4), assignedStances[idx]]
+      };
+    });
+
+    return {
+      status: 'playing',
+      phase: 'dealing',
+      round: (data.round || 0) + 1,
+      phaseEndsAt: Date.now() + 4000,
+      players: updatedPlayers,
+      currentPremise: { id: chosenCard.id, text: chosenCard.text },
+      introDismissed: {},
+      answers: {},
+      votes: {},
+      lastRoundWinner: null,
+      lastRoundVotes: {},
+      accusation: null,
+      deck: updatedDeck
+    };
   },
 
   async startRound(roomId) {
@@ -403,56 +520,39 @@ export const GameEngine = {
         throw new Error('Se necesitan exactamente 3 jugadores para abrir el bar.');
       }
 
-      let deck = [...(data.deck || [])];
-      if (deck.length < Security.MIN_CARDS) {
-        throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
+      if ((data.round || 0) === 0 && data.phase === 'waiting') {
+        tx.update(roomRef, {
+          status: 'playing',
+          phase: 'intro',
+          introDismissed: {},
+          phaseEndsAt: null
+        });
+        return;
       }
 
-      let unused = deck.filter((c) => !c.used);
-      if (unused.length === 0) {
-        deck = deck.map((c) => ({ ...c, used: false }));
-        unused = deck;
+      tx.update(roomRef, this.buildRoundStartPatch(data, playerOrder));
+    });
+  },
+
+  async dismissModeIntro(roomId) {
+    const uid = this.getCurrentUid();
+    if (!uid) throw new Error('Sesión no autenticada.');
+    const roomRef = doc(db, 'rooms', roomId);
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (data.phase !== 'intro' || !data.players?.[uid]) return;
+
+      const introDismissed = { ...(data.introDismissed || {}), [uid]: true };
+      const playerOrder = data.playerOrder || [];
+      if (Object.keys(introDismissed).length < playerOrder.length) {
+        tx.update(roomRef, { introDismissed });
+        return;
       }
 
-      const chosenCard = unused[Math.floor(Math.random() * unused.length)];
-      const updatedDeck = deck.map((c) =>
-        c.id === chosenCard.id ? { ...c, used: true } : c
-      );
-
-      const { assignedCategories, assignedRoles, assignedStances } = assignRoundIdentities(
-        data.players,
-        playerOrder
-      );
-      const updatedPlayers = { ...data.players };
-      playerOrder.forEach((pUid, idx) => {
-        const prevRoleHistory = updatedPlayers[pUid].roleHistory || [];
-        const prevCatHistory = updatedPlayers[pUid].categoryHistory || [];
-        const prevStanceHistory = updatedPlayers[pUid].stanceHistory || [];
-        updatedPlayers[pUid] = {
-          ...updatedPlayers[pUid],
-          roleId: assignedRoles[idx],
-          categoryId: assignedCategories[idx],
-          stanceId: assignedStances[idx],
-          roleHistory: [...prevRoleHistory.slice(-5), assignedRoles[idx]],
-          categoryHistory: [...prevCatHistory.slice(-4), assignedCategories[idx]],
-          stanceHistory: [...prevStanceHistory.slice(-4), assignedStances[idx]]
-        };
-      });
-
-      tx.update(roomRef, {
-        status: 'playing',
-        phase: 'dealing',
-        round: (data.round || 0) + 1,
-        phaseEndsAt: Date.now() + 4000,
-        players: updatedPlayers,
-        currentPremise: { id: chosenCard.id, text: chosenCard.text },
-        answers: {},
-        votes: {},
-        lastRoundWinner: null,
-        lastRoundVotes: {},
-        accusation: null,
-        deck: updatedDeck
-      });
+      tx.update(roomRef, this.buildRoundStartPatch(data, playerOrder));
     });
   },
 
@@ -475,8 +575,10 @@ export const GameEngine = {
     });
   },
 
-  async submitAnswer(roomId, rawText) {
-    Security.assertRateLimit('submitAnswer', 400);
+  async submitAnswer(roomId, rawText, forceCurrentTurn = false) {
+    if (!forceCurrentTurn) {
+      Security.assertRateLimit('submitAnswer', 400);
+    }
     const myUid = this.getCurrentUid();
     if (!myUid) throw new Error('Sesión no autenticada.');
 
@@ -489,6 +591,31 @@ export const GameEngine = {
       const data = snap.data();
       if (data.phase !== 'writing') return;
       if (!data.players?.[myUid]) throw new Error('Solo los 3 jugadores pueden responder.');
+
+      if (data.gameMode === 'complete') {
+        const turnIdx = data.storyTurnIdx || 0;
+        const activeUid = data.storyOrder?.[turnIdx];
+        if (!activeUid) return;
+        if (!forceCurrentTurn && activeUid !== myUid) {
+          throw new Error('Aún no es tu turno de escribir.');
+        }
+        if (forceCurrentTurn && data.hostUid !== myUid && activeUid !== myUid) {
+          return;
+        }
+        if (data.answers?.[activeUid]) return;
+
+        const answers = { ...(data.answers || {}), [activeUid]: clean };
+        const nextIdx = turnIdx + 1;
+        const finished = nextIdx >= (data.storyOrder || []).length;
+
+        tx.update(roomRef, {
+          answers,
+          storyTurnIdx: nextIdx,
+          phase: finished ? 'voting' : 'writing',
+          phaseEndsAt: finished ? null : Date.now() + 15000
+        });
+        return;
+      }
 
       const answers = { ...(data.answers || {}), [myUid]: clean };
       const allAnswered = Object.keys(answers).length >= (data.playerOrder || []).length;
@@ -591,7 +718,9 @@ export const GameEngine = {
           stanceId: null,
           roleHistory: [],
           categoryHistory: [],
-          stanceHistory: []
+          stanceHistory: [],
+          storyRole: null,
+          storyRoleHistory: []
         };
       });
 
@@ -602,6 +731,8 @@ export const GameEngine = {
         phaseEndsAt: null,
         players: updatedPlayers,
         currentPremise: null,
+        storyOrder: [],
+        storyTurnIdx: 0,
         answers: {},
         votes: {},
         lastRoundWinner: null,

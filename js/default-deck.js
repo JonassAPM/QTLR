@@ -1506,6 +1506,59 @@ export function getRoleLegend(character, stanceId, currentPremise) {
   return { context, acting };
 }
 
+export const STORY_ROLES = {
+  premisa: {
+    id: 'premisa',
+    label: 'Inicio (Premisa)',
+    instruction: 'Escribe un inicio normal basado en el contexto.'
+  },
+  positivo: {
+    id: 'positivo',
+    label: 'Nudo Positivo',
+    instruction: 'Agrega algo bonito, alegre o optimista a lo que empezó.'
+  },
+  negativo: {
+    id: 'negativo',
+    label: 'Desenlace Malo',
+    instruction: 'Remata la historia con un giro oscuro, incómodo o malicioso.'
+  }
+};
+
+export const STORY_ROLE_IDS = ['premisa', 'positivo', 'negativo'];
+
+export const STORY_PROMPTS = [
+  'Escribe algo sobre un viaje en avión.',
+  'Empieza una historia sobre una cena navideña familiar.',
+  'Cuenta algo sobre el primer día en un trabajo nuevo.',
+  'Escribe sobre ir a hacerte un chequeo al médico.',
+  'Empieza algo sobre ganar un premio millonario.',
+  'Describe una fiesta sorpresa de cumpleaños.',
+  'Escribe sobre adoptar una mascota nueva.',
+  'Cuenta algo sobre mudarte a un vecindario tranquilo.',
+  'Empieza una historia sobre unas vacaciones en la playa.',
+  'Escribe sobre ir a una entrevista de trabajo importante.',
+  'Cuenta algo sobre conocer a los padres de un amigo.',
+  'Empieza algo sobre un crucero de lujo.',
+  'Escribe sobre abrir tu propio restaurante.',
+  'Describe un día tranquilo en un parque infantil.',
+  'Empieza una historia sobre comprar un carro usado.',
+  'Escribe sobre ir al dentista después de años.',
+  'Cuenta algo sobre una reunión de excompañeros del colegio.',
+  'Empieza algo sobre acampar en medio del bosque.',
+  'Escribe sobre recibir una herencia inesperada.',
+  'Describe una tarde en el zoológico.',
+  'Empieza una historia sobre un vuelo de madrugada.',
+  'Escribe sobre ayudar a un anciano a cruzar la calle.',
+  'Cuenta algo sobre ir a un gimnasio por primera vez.',
+  'Empieza algo sobre una boda al aire libre.',
+  'Escribe sobre encontrar una maleta abandonada.',
+  'Describe un viaje en autobús por carretera.',
+  'Empieza una historia sobre cocinar para invitados.',
+  'Escribe sobre ir a un hospital de noche.',
+  'Cuenta algo sobre trabajar como niñero un fin de semana.',
+  'Empieza una historia sobre un retiro espiritual en silencio.'
+];
+
 export function createDefaultDeck() {
   return BASE_PREMISES.map((text, index) => ({
     id: `c_${String(index + 1).padStart(2, '0')}`,

@@ -221,6 +221,15 @@
           </div>
 
           <div id="panel-local" class="lobby-tab-panel hidden" role="tabpanel" aria-labelledby="tab-mode-local">
+            <div class="form-group">
+              <label class="form-label" for="select-local-game-mode">Modo de juego</label>
+              <select id="select-local-game-mode" class="select-field">
+                <option value="classic" selected>Clásico · Debate con personajes</option>
+                <option value="quick">Respuestas rápidas · 15s por respuesta</option>
+                <option value="complete">Completar · Mini-historia de 3 partes</option>
+              </select>
+            </div>
+
             <div class="local-players-inputs">
               <div class="form-group">
                 <label class="form-label" for="input-local-p1">Jugador 1</label>
@@ -257,11 +266,6 @@
                 </select>
               </div>
             </div>
-
-            <label class="toggle-row" for="chk-local-write-mode">
-              <input id="chk-local-write-mode" type="checkbox">
-              <span>Escribir respuesta (15s · respuestas cortas en vez de debate)</span>
-            </label>
 
             <div class="local-deck-row">
               <span class="form-label">Mazo · <strong id="local-deck-count">86</strong> cartas</span>
@@ -301,6 +305,15 @@
           <div id="waiting-voters-list" class="voters-chip-list hidden"></div>
 
           <div id="waiting-host-config">
+            <div class="form-group waiting-mode-group">
+              <label class="form-label" for="select-game-mode">Modo de juego</label>
+              <select id="select-game-mode" class="select-field">
+                <option value="classic" selected>Clásico · Debate con personajes</option>
+                <option value="quick">Respuestas rápidas · 15s por respuesta</option>
+                <option value="complete">Completar · Mini-historia de 3 partes</option>
+              </select>
+            </div>
+
             <div class="config-grid">
               <div class="form-group">
                 <label class="form-label" for="select-total-rounds">Cantidad de preguntas</label>
@@ -326,10 +339,6 @@
             <label class="toggle-row waiting-toggle" for="chk-allow-spectators">
               <input id="chk-allow-spectators" type="checkbox">
               <span>Permitir que gente se una como votante</span>
-            </label>
-            <label class="toggle-row waiting-toggle" for="chk-write-mode">
-              <input id="chk-write-mode" type="checkbox">
-              <span>Escribir respuesta (15s · respuestas cortas en vez de debate)</span>
             </label>
           </div>
 
@@ -643,6 +652,28 @@
           <button id="btn-confirm-cancel" class="btn btn-secondary" type="button">Cancelar</button>
           <button id="btn-confirm-ok" class="btn btn-primary" type="button">Confirmar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL INTRO DE MODO AL INICIAR PARTIDA -->
+  <div id="modal-mode-intro" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mode-intro-title">
+    <div class="modal-panel modal-sm">
+      <div class="modal-header">
+        <div>
+          <span class="rules-eyebrow">Modo de la Partida</span>
+          <h2 id="mode-intro-title" class="modal-title">-</h2>
+        </div>
+        <button id="btn-close-mode-intro" class="icon-btn" type="button" aria-label="Cerrar y continuar">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="mode-intro-desc" class="hero-subtitle">-</p>
+        <p id="mode-intro-status" class="form-label">Toca la X arriba para empezar</p>
       </div>
     </div>
   </div>

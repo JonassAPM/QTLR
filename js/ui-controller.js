@@ -8,6 +8,7 @@ import {
   CHARACTERS,
   CHARACTER_CATEGORIES,
   DEBATE_ROLES,
+  STORY_ROLES,
   getRoleLegend
 } from './default-deck.js';
 import { AudioFX } from './audio-fx.js';
@@ -99,7 +100,7 @@ const dom = {
   selectLocalRounds: document.getElementById('select-local-rounds'),
   inputLocalCustomRounds: document.getElementById('input-local-custom-rounds'),
   selectLocalDuration: document.getElementById('select-local-duration'),
-  chkLocalWriteMode: document.getElementById('chk-local-write-mode'),
+  selectLocalGameMode: document.getElementById('select-local-game-mode'),
   localDeckCount: document.getElementById('local-deck-count'),
   btnOpenDeckLocal: document.getElementById('btn-open-deck-local'),
   btnStartLocalGame: document.getElementById('btn-start-local-game'),
@@ -118,7 +119,7 @@ const dom = {
   inputCustomRounds: document.getElementById('input-custom-rounds'),
   selectDebateDuration: document.getElementById('select-debate-duration'),
   chkAllowSpectators: document.getElementById('chk-allow-spectators'),
-  chkWriteMode: document.getElementById('chk-write-mode'),
+  selectGameMode: document.getElementById('select-game-mode'),
   btnStartGame: document.getElementById('btn-start-game'),
   btnLeaveWaiting: document.getElementById('btn-leave-waiting'),
   waitingDeckCount: document.getElementById('waiting-deck-count'),
@@ -187,7 +188,12 @@ const dom = {
   modalAccusation: document.getElementById('modal-accusation'),
   accusationSummary: document.getElementById('accusation-summary'),
   accusationProgress: document.getElementById('accusation-progress'),
-  accusationOptions: document.getElementById('accusation-options')
+  accusationOptions: document.getElementById('accusation-options'),
+  modalModeIntro: document.getElementById('modal-mode-intro'),
+  modeIntroTitle: document.getElementById('mode-intro-title'),
+  modeIntroDesc: document.getElementById('mode-intro-desc'),
+  modeIntroStatus: document.getElementById('mode-intro-status'),
+  btnCloseModeIntro: document.getElementById('btn-close-mode-intro')
 };
 
 function showToast(message, type = 'info') {
@@ -522,12 +528,12 @@ function renderWaitingView(room) {
   }
   dom.selectDebateDuration.value = String(room.debateDuration ?? 60);
   dom.chkAllowSpectators.checked = Boolean(room.allowSpectators);
-  if (dom.chkWriteMode) dom.chkWriteMode.checked = Boolean(room.writeMode);
+  if (dom.selectGameMode) dom.selectGameMode.value = room.gameMode || 'classic';
   dom.selectTotalRounds.disabled = !isHost;
   dom.inputCustomRounds.disabled = !isHost;
   dom.selectDebateDuration.disabled = !isHost;
   dom.chkAllowSpectators.disabled = !isHost;
-  if (dom.chkWriteMode) dom.chkWriteMode.disabled = !isHost;
+  if (dom.selectGameMode) dom.selectGameMode.disabled = !isHost;
 
   const readyToStart = order.length === 3 && (room.deck || []).length >= 5;
   dom.btnStartGame.disabled = !isHost || !readyToStart;
@@ -616,46 +622,66 @@ function renderGameView(room) {
   });
   dom.hudScoreboard.replaceChildren(...scoreChips);
 
-  // Tu carta de rol (clasificación, postura, título y leyenda dinámica según el rol)
+  // Tu carta de rol (o rol de historia en modo Completar)
+  const isCompleteMode = room.gameMode === 'complete';
   const myPlayer = room.players[myUid];
-  const myRole = myPlayer?.roleId ? CHARACTERS[myPlayer.roleId] : null;
-  const myStanceId = myPlayer?.stanceId || 'favor';
-  const myStance = DEBATE_ROLES[myStanceId];
-  if (myRole) {
-    const cat = CHARACTER_CATEGORIES[myRole.category];
-    dom.myRoleFront.dataset.role = myRole.category || myRole.id;
-    dom.myRoleFront.dataset.stance = myStanceId;
-    if (dom.myRoleCategory) {
-      dom.myRoleCategory.textContent = cat ? cat.label : 'Tu Personaje';
-    }
+
+  if (isCompleteMode && myPlayer) {
+    const sRole = STORY_ROLES[myPlayer.storyRole] || STORY_ROLES.premisa;
+    dom.myRoleFront.dataset.role = 'icono';
+    dom.myRoleFront.dataset.stance = myPlayer.storyRole || 'premisa';
+    if (dom.myRoleCategory) dom.myRoleCategory.textContent = 'Modo Completar';
     if (dom.myRoleStance) {
-      dom.myRoleStance.textContent = myStance ? myStance.label : '-';
-      dom.myRoleStance.className = `stance-badge stance-${myStanceId}`;
+      dom.myRoleStance.textContent = sRole.label;
+      dom.myRoleStance.className = 'stance-badge';
     }
-    dom.myRoleTitle.textContent = myRole.title;
-    if (dom.myRoleBio) {
-      dom.myRoleBio.textContent = myRole.bio || myRole.subtitle || '';
-    }
-    const legend = getRoleLegend(myRole, myStanceId, room.currentPremise);
-    if (dom.myRoleContext) {
-      if (room.phase !== 'dealing' && legend.context) {
-        dom.myRoleContext.textContent = `Contexto: ${legend.context}`;
-        dom.myRoleContext.classList.remove('hidden');
-      } else {
-        dom.myRoleContext.classList.add('hidden');
+    dom.myRoleTitle.textContent = sRole.label;
+    if (dom.myRoleBio) dom.myRoleBio.textContent = '';
+    if (dom.myRoleContext) dom.myRoleContext.classList.add('hidden');
+    dom.myRoleFocus.textContent = sRole.instruction;
+  } else {
+    const myRole = myPlayer?.roleId ? CHARACTERS[myPlayer.roleId] : null;
+    const myStanceId = myPlayer?.stanceId || 'favor';
+    const myStance = DEBATE_ROLES[myStanceId];
+    if (myRole) {
+      const cat = CHARACTER_CATEGORIES[myRole.category];
+      dom.myRoleFront.dataset.role = myRole.category || myRole.id;
+      dom.myRoleFront.dataset.stance = myStanceId;
+      if (dom.myRoleCategory) {
+        dom.myRoleCategory.textContent = cat ? cat.label : 'Tu Personaje';
       }
+      if (dom.myRoleStance) {
+        dom.myRoleStance.textContent = myStance ? myStance.label : '-';
+        dom.myRoleStance.className = `stance-badge stance-${myStanceId}`;
+      }
+      dom.myRoleTitle.textContent = myRole.title;
+      if (dom.myRoleBio) {
+        dom.myRoleBio.textContent = myRole.bio || myRole.subtitle || '';
+      }
+      const legend = getRoleLegend(myRole, myStanceId, room.currentPremise);
+      if (dom.myRoleContext) {
+        if (room.phase !== 'dealing' && legend.context) {
+          dom.myRoleContext.textContent = `Contexto: ${legend.context}`;
+          dom.myRoleContext.classList.remove('hidden');
+        } else {
+          dom.myRoleContext.classList.add('hidden');
+        }
+      }
+      dom.myRoleFocus.textContent = legend.acting;
     }
-    dom.myRoleFocus.textContent = legend.acting;
   }
 
-  // Tarjetas de los 3 jugadores en mesa (personaje + rol de debate)
+  // Tarjetas de los 3 jugadores en mesa
   const tableCards = order.map((uid) => {
     const p = room.players[uid];
     const role = p.roleId ? CHARACTERS[p.roleId] : null;
     const stanceId = p.stanceId || null;
     const stance = stanceId ? DEBATE_ROLES[stanceId] : null;
+    const storyRole = p.storyRole ? STORY_ROLES[p.storyRole] : null;
     const card = document.createElement('article');
-    card.className = `table-player-card ${role ? `role-${role.category || role.id}` : ''}`;
+    card.className = `table-player-card ${
+      isCompleteMode ? 'role-icono' : role ? `role-${role.category || role.id}` : ''
+    }`;
 
     if (room.phase === 'verdict' && room.lastRoundWinner === uid) {
       card.classList.add('winner-highlight');
@@ -682,13 +708,15 @@ function renderGameView(room) {
     pRole.textContent =
       room.phase === 'dealing'
         ? 'Identidad oculta...'
-        : role
-          ? role.title
-          : '-';
+        : isCompleteMode
+          ? storyRole?.label || '-'
+          : role
+            ? role.title
+            : '-';
 
     pRoleRow.appendChild(pRole);
 
-    if (room.phase !== 'dealing' && stance) {
+    if (!isCompleteMode && room.phase !== 'dealing' && stance) {
       const pStance = document.createElement('span');
       pStance.className = `stance-badge stance-${stanceId}`;
       pStance.textContent = stance.label;
@@ -701,6 +729,12 @@ function renderGameView(room) {
   dom.tablePlayersGrid.replaceChildren(...tableCards);
 
   // Premisa e instrucciones
+  if (room.phase === 'intro') {
+    dom.premiseText.textContent = 'Preparando la mesa...';
+    dom.phaseInstruction.textContent = 'Lee cómo se juega este modo y cierra el aviso.';
+    return;
+  }
+
   if (room.phase === 'dealing') {
     dom.premiseText.textContent = 'Barajando personalidades históricas...';
     dom.phaseInstruction.textContent = 'Prepárate para defender lo indefendible.';
@@ -719,7 +753,7 @@ function renderGameView(room) {
   }
 
   // Manejar transiciones de fase (animaciones + timers + pausa por acusación)
-  const phaseKey = `${room.round}_${room.phase}_${Boolean(room.accusation?.active)}_${room.phaseEndsAt || 0}`;
+  const phaseKey = `${room.round}_${room.phase}_${room.storyTurnIdx || 0}_${Boolean(room.accusation?.active)}_${room.phaseEndsAt || 0}`;
   if (state.lastPhaseKey !== phaseKey) {
     state.lastPhaseKey = phaseKey;
     clearTimers();
@@ -728,17 +762,26 @@ function renderGameView(room) {
     }
   }
 
-  // Renderizado continuo del panel de acción en voting / verdict
+  // Renderizado continuo del panel de acción en writing / voting / verdict
   renderActionPanel(room);
 
   // Alarma de acusación y resultado
   renderAccusationOverlay(room);
+
+  // Ventana breve de explicación del modo al iniciar partida
+  renderModeIntroOverlay(room);
 }
 
 function onPhaseEntered(room, isHost) {
   dom.timerContainer.classList.add('hidden');
   dom.btnGoVoting.classList.add('hidden');
   dom.premiseCard?.classList.remove('urgent');
+
+  if (room.phase === 'intro') {
+    dom.premiseText.textContent = 'Preparando la mesa...';
+    dom.phaseInstruction.textContent = 'Lee cómo se juega este modo y cierra el aviso.';
+    return;
+  }
 
   if (room.phase === 'dealing') {
     state.lastVotesCount = 0;
@@ -755,7 +798,8 @@ function onPhaseEntered(room, isHost) {
     }, 1000);
 
     if (isHost) {
-      const premiseDuration = room.writeMode ? 10000 : 5000;
+      const mode = room.gameMode || 'classic';
+      const premiseDuration = mode === 'quick' ? 10000 : 5000;
       state.hostPhaseTimeout = setTimeout(() => {
         if (room.isLocal) {
           LocalEngine.advancePhase('dealing', 'premise', premiseDuration);
@@ -778,21 +822,28 @@ function onPhaseEntered(room, isHost) {
       dom.premiseText.classList.add('animate-premise-drop');
       AudioFX.playDeal();
     }
-    dom.phaseInstruction.textContent = room.writeMode
-      ? 'Lee la pregunta y tu contexto (10s)...'
-      : 'Lee la premisa y asume tu papel.';
+    const mode = room.gameMode || 'classic';
+    dom.phaseInstruction.textContent =
+      mode === 'quick'
+        ? 'Lee la pregunta y tu contexto (10s)...'
+        : mode === 'complete'
+          ? 'Lee el contexto de la historia (5s)...'
+          : 'Lee la premisa y asume tu papel.';
 
-    if (room.writeMode && room.phaseEndsAt) {
-      dom.timerContainer.classList.remove('hidden');
-      startCountdownTimer(10, room.phaseEndsAt, () => {
-        if (isHost) {
-          if (room.isLocal) {
-            LocalEngine.advancePhase('premise', 'writing', null);
-          } else {
-            GameEngine.advancePhase(room.roomId, 'premise', 'writing', 15000);
+    if (mode === 'quick' || mode === 'complete') {
+      const waitSecs = mode === 'quick' ? 10 : 5;
+      if (room.phaseEndsAt) {
+        dom.timerContainer.classList.remove('hidden');
+        startCountdownTimer(waitSecs, room.phaseEndsAt, () => {
+          if (isHost) {
+            if (room.isLocal) {
+              LocalEngine.advancePhase('premise', 'writing', null);
+            } else {
+              GameEngine.advancePhase(room.roomId, 'premise', 'writing', 15000);
+            }
           }
-        }
-      });
+        });
+      }
     } else if (isHost) {
       const remaining = room.phaseEndsAt
         ? Math.max(500, room.phaseEndsAt - Date.now())
@@ -811,12 +862,33 @@ function onPhaseEntered(room, isHost) {
   }
 
   if (room.phase === 'writing') {
-    dom.phaseInstruction.textContent = 'Escribe una respuesta corta en tu personaje (15s).';
+    const mode = room.gameMode || 'classic';
+    dom.phaseInstruction.textContent =
+      mode === 'complete'
+        ? 'Armen la mini-historia por turnos (15s cada uno).'
+        : 'Escribe una respuesta corta en tu personaje (15s).';
     if (!room.isLocal && room.phaseEndsAt) {
       dom.timerContainer.classList.remove('hidden');
       startCountdownTimer(15, room.phaseEndsAt, async () => {
         const inputEl = document.getElementById('write-answer-input');
         const myUid = GameEngine.getCurrentUid();
+        if (mode === 'complete') {
+          const activeUid = room.storyOrder?.[room.storyTurnIdx || 0];
+          if (myUid === activeUid && !room.answers?.[activeUid]) {
+            try {
+              await GameEngine.submitAnswer(room.roomId, inputEl?.value || '', true);
+            } catch {
+              // Ignorar
+            }
+          } else if (isHost && activeUid && !room.answers?.[activeUid]) {
+            try {
+              await GameEngine.submitAnswer(room.roomId, '', true);
+            } catch {
+              // Ignorar
+            }
+          }
+          return;
+        }
         if (myUid && room.players?.[myUid] && !room.answers?.[myUid]) {
           try {
             await GameEngine.submitAnswer(room.roomId, inputEl?.value || '');
@@ -924,15 +996,40 @@ function renderActionPanel(room) {
   showModal(dom.modalAction);
 
   if (room.phase === 'writing') {
-    const order = room.playerOrder || [];
+    const mode = room.gameMode || 'classic';
+    const isComplete = mode === 'complete';
+    const order = isComplete ? room.storyOrder || [] : room.playerOrder || [];
     const answers = room.answers || {};
     const answeredCount = Object.keys(answers).length;
+
+    const buildStorySoFar = () => {
+      const storyBox = document.createElement('div');
+      storyBox.className = 'story-preview-card';
+      const promptEl = document.createElement('p');
+      promptEl.className = 'form-label';
+      promptEl.textContent = `Contexto: ${room.currentPremise?.text || ''}`;
+      storyBox.appendChild(promptEl);
+
+      (room.storyOrder || []).forEach((sUid) => {
+        if (!answers[sUid]) return;
+        const pRole = STORY_ROLES[room.players?.[sUid]?.storyRole];
+        const line = document.createElement('p');
+        line.className = 'story-preview-line';
+        const tag = document.createElement('strong');
+        tag.textContent = `${pRole?.label || 'Parte'}: `;
+        const txt = document.createTextNode(answers[sUid]);
+        line.append(tag, txt);
+        storyBox.appendChild(line);
+      });
+      return storyBox;
+    };
 
     if (isLocal) {
       const lw = room.localWriting || { writerIdx: 0, ready: false };
       const writerUid = order[lw.writerIdx];
       const writer = room.players[writerUid];
-      const panelKey = `${room.round}_writing_local_${lw.writerIdx}_${lw.ready}`;
+      const sRole = isComplete ? STORY_ROLES[writer?.storyRole] : null;
+      const panelKey = `${room.round}_writing_local_${mode}_${lw.writerIdx}_${lw.ready}`;
 
       if (!lw.ready) {
         if (state.writePanelInterval) {
@@ -945,11 +1042,15 @@ function renderActionPanel(room) {
         const title = document.createElement('h3');
         title.id = 'modal-action-title';
         title.className = 'modal-title';
-        title.textContent = `Turno de ${writer?.name || 'Jugador'}`;
+        title.textContent = isComplete
+          ? `Turno de ${writer?.name || 'Jugador'} · ${sRole?.label || ''}`
+          : `Turno de ${writer?.name || 'Jugador'}`;
 
         const sub = document.createElement('p');
         sub.className = 'hero-subtitle';
-        sub.textContent = `¿Listo para escribir tu respuesta? Tendrás 15 segundos (${answeredCount}/3 listos).`;
+        sub.textContent = isComplete
+          ? `¿Listo para continuar la historia? Tendrás 15s (${answeredCount}/3 partes).`
+          : `¿Listo para escribir tu respuesta? Tendrás 15 segundos (${answeredCount}/3 listos).`;
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -977,22 +1078,28 @@ function renderActionPanel(room) {
       const title = document.createElement('h3');
       title.id = 'modal-action-title';
       title.className = 'modal-title';
-      title.textContent = `Responde como ${CHARACTERS[writer?.roleId]?.title || writer?.name}`;
+      title.textContent = isComplete
+        ? `${writer?.name}: ${sRole?.label || ''}`
+        : `Responde como ${CHARACTERS[writer?.roleId]?.title || writer?.name}`;
 
       const premiseNote = document.createElement('p');
       premiseNote.className = 'hero-subtitle';
-      premiseNote.textContent = room.currentPremise?.text || '';
+      premiseNote.textContent = isComplete
+        ? sRole?.instruction || ''
+        : room.currentPremise?.text || '';
 
       const textarea = document.createElement('textarea');
       textarea.id = 'write-answer-input';
       textarea.className = 'textarea-field';
       textarea.maxLength = 160;
-      textarea.placeholder = 'Escribe tu respuesta corta en personaje...';
+      textarea.placeholder = isComplete
+        ? 'Escribe tu parte de la historia...'
+        : 'Escribe tu respuesta corta en personaje...';
 
       const submitBtn = document.createElement('button');
       submitBtn.type = 'button';
       submitBtn.className = 'btn btn-primary btn-full';
-      submitBtn.textContent = 'Enviar respuesta';
+      submitBtn.textContent = 'Enviar';
 
       let submitted = false;
       const doSubmit = () => {
@@ -1024,41 +1131,59 @@ function renderActionPanel(room) {
         }
       }, 200);
 
-      box.append(pill, title, premiseNote, textarea, submitBtn);
+      box.append(pill, title, premiseNote);
+      if (isComplete) box.appendChild(buildStorySoFar());
+      box.append(textarea, submitBtn);
       dom.actionPanel.replaceChildren(box);
       textarea.focus();
       return;
     }
 
-    // Multijugador: fase writing
+    // Multijugador: fase writing (secuencial en complete, paralelo en quick)
+    const activeTurnUid = isComplete ? order[room.storyTurnIdx || 0] : null;
+    const isMyTurn = isComplete ? myUid === activeTurnUid : Boolean(room.players?.[myUid] && !answers[myUid]);
     const myAnswer = answers[myUid];
     const isPlayer = Boolean(room.players?.[myUid]);
-    const panelKey = `${room.round}_writing_mp_${Boolean(myAnswer)}_${isPlayer}`;
+    const panelKey = isComplete
+      ? `${room.round}_writing_mp_complete_${room.storyTurnIdx || 0}_${isMyTurn}`
+      : `${room.round}_writing_mp_quick_${Boolean(myAnswer)}_${isPlayer}`;
 
     const counterEl = dom.actionPanel.querySelector('.write-answered-count');
-    if (state.lastWritePanelKey === panelKey && counterEl) {
+    if (state.lastWritePanelKey === panelKey && counterEl && !isComplete) {
       counterEl.textContent = `${answeredCount}/${order.length} respuestas enviadas...`;
+      return;
+    }
+    if (state.lastWritePanelKey === panelKey && isComplete) {
       return;
     }
     state.lastWritePanelKey = panelKey;
 
-    if (!isPlayer || myAnswer) {
+    if (!isPlayer || !isMyTurn) {
       if (state.writePanelInterval) {
         clearInterval(state.writePanelInterval);
         state.writePanelInterval = null;
       }
+      const activePlayer = activeTurnUid ? room.players?.[activeTurnUid] : null;
+      const activeSRole = activePlayer?.storyRole ? STORY_ROLES[activePlayer.storyRole] : null;
+
       const title = document.createElement('h3');
       title.id = 'modal-action-title';
       title.className = 'modal-title';
-      title.textContent = myAnswer
-        ? '¡Respuesta enviada!'
-        : 'Los jugadores están escribiendo...';
+      title.textContent = isComplete
+        ? `Turno de ${activePlayer?.name || 'Jugador'} (${activeSRole?.label || ''})`
+        : myAnswer
+          ? '¡Respuesta enviada!'
+          : 'Los jugadores están escribiendo...';
 
       const sub = document.createElement('p');
       sub.className = 'hero-subtitle write-answered-count';
-      sub.textContent = `${answeredCount}/${order.length} respuestas enviadas...`;
+      sub.textContent = isComplete
+        ? `${answeredCount}/3 partes escritas...`
+        : `${answeredCount}/${order.length} respuestas enviadas...`;
 
-      dom.actionPanel.replaceChildren(title, sub);
+      const nodes = [title, sub];
+      if (isComplete) nodes.push(buildStorySoFar());
+      dom.actionPanel.replaceChildren(...nodes);
       return;
     }
 
@@ -1069,29 +1194,38 @@ function renderActionPanel(room) {
     pill.className = 'write-timer-pill';
     pill.textContent = `${Math.max(0, Math.ceil(((room.phaseEndsAt || Date.now()) - Date.now()) / 1000))}s`;
 
+    const mySRole = isComplete ? STORY_ROLES[room.players?.[myUid]?.storyRole] : null;
     const title = document.createElement('h3');
     title.id = 'modal-action-title';
     title.className = 'modal-title';
-    title.textContent = 'Escribe tu respuesta corta';
+    title.textContent = isComplete
+      ? `Tu turno: ${mySRole?.label || ''}`
+      : 'Escribe tu respuesta corta';
 
     const premiseNote = document.createElement('p');
     premiseNote.className = 'hero-subtitle';
-    premiseNote.textContent = room.currentPremise?.text || '';
+    premiseNote.textContent = isComplete
+      ? mySRole?.instruction || ''
+      : room.currentPremise?.text || '';
 
     const countNote = document.createElement('p');
     countNote.className = 'form-label write-answered-count';
-    countNote.textContent = `${answeredCount}/${order.length} respuestas enviadas...`;
+    countNote.textContent = isComplete
+      ? `Parte ${(room.storyTurnIdx || 0) + 1} de 3`
+      : `${answeredCount}/${order.length} respuestas enviadas...`;
 
     const textarea = document.createElement('textarea');
     textarea.id = 'write-answer-input';
     textarea.className = 'textarea-field';
     textarea.maxLength = 160;
-    textarea.placeholder = 'Responde rápido en personaje...';
+    textarea.placeholder = isComplete
+      ? 'Escribe tu parte de la historia...'
+      : 'Responde rápido en personaje...';
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'button';
     submitBtn.className = 'btn btn-primary btn-full';
-    submitBtn.textContent = 'Enviar respuesta';
+    submitBtn.textContent = 'Enviar';
 
     const doSubmit = async () => {
       submitBtn.disabled = true;
@@ -1119,7 +1253,9 @@ function renderActionPanel(room) {
       pill.textContent = `${secs}s`;
     }, 200);
 
-    box.append(pill, title, premiseNote, countNote, textarea, submitBtn);
+    box.append(pill, title, premiseNote, countNote);
+    if (isComplete) box.appendChild(buildStorySoFar());
+    box.append(textarea, submitBtn);
     dom.actionPanel.replaceChildren(box);
     textarea.focus();
     return;
@@ -1206,14 +1342,31 @@ function renderActionPanel(room) {
     grid.className = 'vote-options-grid';
 
     const candidates = (lv.candidateOrder || []).filter((uid) => uid !== voterUid);
-    const isWriteVote = Boolean(room.writeMode);
+    const isWriteVote = room.gameMode === 'quick';
+    const isCompleteVote = room.gameMode === 'complete';
     if (isWriteVote) {
       subtitle.textContent = 'Elige la mejor respuesta (anónimo, orden aleatorio):';
+    } else if (isCompleteVote) {
+      subtitle.textContent = '¿Quién remató mejor la historia? (orden aleatorio):';
+    }
+    const localVoteNodes = [title, subtitle, progressTrack];
+    if (isCompleteVote) {
+      const storyCard = document.createElement('div');
+      storyCard.className = 'story-preview-card';
+      const fullStory = (room.storyOrder || [])
+        .map((sUid) => room.answers?.[sUid] || '...')
+        .join(' ');
+      const storyP = document.createElement('p');
+      storyP.className = 'story-preview-full';
+      storyP.textContent = fullStory;
+      storyCard.appendChild(storyP);
+      localVoteNodes.push(storyCard);
     }
     candidates.forEach((targetUid) => {
       const targetPlayer = room.players[targetUid];
       const role = targetPlayer?.roleId ? CHARACTERS[targetPlayer.roleId] : null;
       const stance = targetPlayer?.stanceId ? DEBATE_ROLES[targetPlayer.stanceId] : null;
+      const sRole = targetPlayer?.storyRole ? STORY_ROLES[targetPlayer.storyRole] : null;
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1233,11 +1386,13 @@ function renderActionPanel(room) {
 
         const roleEl = document.createElement('span');
         roleEl.className = 'form-label';
-        roleEl.textContent = role
-          ? stance
-            ? `${role.title} · ${stance.label}`
-            : role.title
-          : '';
+        roleEl.textContent = isCompleteVote
+          ? `${sRole?.label || ''} · "${room.answers?.[targetUid] || '...'}"`
+          : role
+            ? stance
+              ? `${role.title} · ${stance.label}`
+              : role.title
+            : '';
 
         btn.append(nameEl, roleEl);
       }
@@ -1253,7 +1408,8 @@ function renderActionPanel(room) {
       grid.appendChild(btn);
     });
 
-    dom.actionPanel.replaceChildren(title, subtitle, progressTrack, grid);
+    localVoteNodes.push(grid);
+    dom.actionPanel.replaceChildren(...localVoteNodes);
     return;
   }
 
@@ -1290,10 +1446,28 @@ function renderActionPanel(room) {
     const grid = document.createElement('div');
     grid.className = 'vote-options-grid';
 
-    const isWriteVote = Boolean(room.writeMode);
+    const isWriteVote = room.gameMode === 'quick';
+    const isCompleteVote = room.gameMode === 'complete';
     if (isWriteVote && !myVote) {
       title.textContent = '¿Cuál fue la mejor respuesta?';
       subtitle.textContent = `${votesCount}/${expectedVotes} votos listos · Respuestas anónimas`;
+    } else if (isCompleteVote && !myVote) {
+      title.textContent = '¿Quién remató mejor la historia?';
+      subtitle.textContent = `${votesCount}/${expectedVotes} votos listos...`;
+    }
+
+    const mpVoteNodes = [title, subtitle, progressTrack];
+    if (isCompleteVote) {
+      const storyCard = document.createElement('div');
+      storyCard.className = 'story-preview-card';
+      const fullStory = (room.storyOrder || [])
+        .map((sUid) => room.answers?.[sUid] || '...')
+        .join(' ');
+      const storyP = document.createElement('p');
+      storyP.className = 'story-preview-full';
+      storyP.textContent = fullStory;
+      storyCard.appendChild(storyP);
+      mpVoteNodes.push(storyCard);
     }
 
     const baseCandidates = isSpectator
@@ -1312,6 +1486,7 @@ function renderActionPanel(room) {
       const targetPlayer = room.players[targetUid];
       const role = targetPlayer?.roleId ? CHARACTERS[targetPlayer.roleId] : null;
       const stance = targetPlayer?.stanceId ? DEBATE_ROLES[targetPlayer.stanceId] : null;
+      const sRole = targetPlayer?.storyRole ? STORY_ROLES[targetPlayer.storyRole] : null;
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1335,11 +1510,13 @@ function renderActionPanel(room) {
 
         const roleEl = document.createElement('span');
         roleEl.className = 'form-label';
-        roleEl.textContent = role
-          ? stance
-            ? `${role.title} · ${stance.label}`
-            : role.title
-          : '';
+        roleEl.textContent = isCompleteVote
+          ? `${sRole?.label || ''} · "${room.answers?.[targetUid] || '...'}"`
+          : role
+            ? stance
+              ? `${role.title} · ${stance.label}`
+              : role.title
+            : '';
 
         btn.append(nameEl, roleEl);
       }
@@ -1367,7 +1544,8 @@ function renderActionPanel(room) {
       grid.appendChild(btn);
     });
 
-    dom.actionPanel.replaceChildren(title, subtitle, progressTrack, grid);
+    mpVoteNodes.push(grid);
+    dom.actionPanel.replaceChildren(...mpVoteNodes);
     return;
   }
 
@@ -1437,6 +1615,59 @@ function renderActionPanel(room) {
   }
 
   dom.actionPanel.replaceChildren(...nodes);
+}
+
+function renderModeIntroOverlay(room) {
+  if (room.phase !== 'intro') {
+    hideModal(dom.modalModeIntro);
+    return;
+  }
+
+  const modeInfo = {
+    classic: {
+      title: 'Modo Clásico',
+      desc: 'Cada ronda recibes un personaje, una clasificación y una postura (A FAVOR, EN CONTRA o IMPARCIAL). Lee tu contexto y debate atacando la hipocresía de los demás.'
+    },
+    quick: {
+      title: 'Respuestas Rápidas',
+      desc: 'Tienes 10 segundos para leer la pregunta y tu contexto, y luego 15 segundos para escribir una respuesta corta en personaje. Al final votan de forma anónima.'
+    },
+    complete: {
+      title: 'Modo Completar',
+      desc: 'Sin personajes: en cada ronda arman una mini-historia en orden (Inicio → Positivo → Desenlace Malo) con 15 segundos por turno. ¡Rematen con humor negro!'
+    }
+  };
+
+  const info = modeInfo[room.gameMode || 'classic'] || modeInfo.classic;
+  if (dom.modeIntroTitle) dom.modeIntroTitle.textContent = info.title;
+  if (dom.modeIntroDesc) dom.modeIntroDesc.textContent = info.desc;
+
+  if (room.isLocal) {
+    if (dom.modeIntroStatus) {
+      dom.modeIntroStatus.textContent = 'Toca la X arriba para empezar la partida';
+    }
+    if (dom.btnCloseModeIntro) dom.btnCloseModeIntro.disabled = false;
+  } else {
+    const myUid = GameEngine.getCurrentUid();
+    const dismissed = room.introDismissed || {};
+    const count = Object.keys(dismissed).length;
+    const total = (room.playerOrder || []).length;
+    const iDismissed = Boolean(dismissed[myUid]);
+    const isPlayer = Boolean(room.players?.[myUid]);
+
+    if (dom.btnCloseModeIntro) {
+      dom.btnCloseModeIntro.disabled = !isPlayer || iDismissed;
+    }
+    if (dom.modeIntroStatus) {
+      dom.modeIntroStatus.textContent = !isPlayer
+        ? `Esperando a que los 3 jugadores cierren el aviso (${count}/${total})...`
+        : iDismissed
+          ? `¡Listo! Esperando a los demás (${count}/${total})...`
+          : `Toca la X arriba para empezar (${count}/${total} listos)`;
+    }
+  }
+
+  showModal(dom.modalModeIntro);
 }
 
 function renderAccusationOverlay(room) {
@@ -1766,6 +1997,7 @@ function exitToLobby(notice = null) {
   hideModal(dom.modalAccusation);
   hideModal(dom.modalAccusePick);
   hideModal(dom.modalConfirm);
+  hideModal(dom.modalModeIntro);
   syncTopbarRoomState();
   switchView('lobby');
   if (notice) showToast(notice, 'info');
@@ -2032,7 +2264,7 @@ function bindEvents() {
       rounds,
       dom.selectDebateDuration.value,
       dom.chkAllowSpectators.checked,
-      dom.chkWriteMode?.checked
+      dom.selectGameMode?.value || 'classic'
     );
   };
 
@@ -2045,7 +2277,7 @@ function bindEvents() {
   dom.inputCustomRounds.addEventListener('change', syncSettings);
   dom.selectDebateDuration.addEventListener('change', syncSettings);
   dom.chkAllowSpectators.addEventListener('change', syncSettings);
-  dom.chkWriteMode?.addEventListener('change', syncSettings);
+  dom.selectGameMode?.addEventListener('change', syncSettings);
 
   dom.btnStartGame.addEventListener('click', async () => {
     AudioFX.playMatchStart();
@@ -2206,7 +2438,7 @@ function bindEvents() {
         ],
         rounds,
         dom.selectLocalDuration.value,
-        dom.chkLocalWriteMode?.checked
+        dom.selectLocalGameMode?.value || 'classic'
       );
     } catch (err) {
       AudioFX.playError();
@@ -2305,6 +2537,21 @@ function bindEvents() {
   dom.btnCloseRulesModal?.addEventListener('click', () => {
     AudioFX.playClick();
     hideModal(dom.modalRules);
+  });
+
+  dom.btnCloseModeIntro?.addEventListener('click', async () => {
+    AudioFX.playClick();
+    const room = state.roomData;
+    if (!room || room.phase !== 'intro') return;
+    if (room.isLocal) {
+      LocalEngine.dismissModeIntro();
+      return;
+    }
+    try {
+      await GameEngine.dismissModeIntro(room.roomId);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   });
   dom.modalRules?.addEventListener('click', (e) => {
     if (e.target === dom.modalRules) {

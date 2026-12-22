@@ -32,7 +32,7 @@ service cloud.firestore {
       return request.resource.data.totalRounds == resource.data.totalRounds
           && request.resource.data.debateDuration == resource.data.debateDuration
           && request.resource.data.allowSpectators == resource.data.allowSpectators
-          && request.resource.data.writeMode == resource.data.writeMode;
+          && request.resource.data.gameMode == resource.data.gameMode;
     }
 
     function gameStateUnchanged() {
@@ -87,28 +87,37 @@ service cloud.firestore {
                     && request.resource.data.totalRounds >= 1
                     && request.resource.data.totalRounds <= 200
                     && request.resource.data.debateDuration in [0, 45, 60, 90]
+                    && request.resource.data.gameMode in ['classic', 'quick', 'complete']
                     && validVoteForSelf(request.auth.uid)
                     && (
                       // 1. Anfitrión
                       isHost(request.auth.uid)
-                      // 2. Jugador existente (no puede alterar configuración ni saltar fases/rondas salvo cierre de votación o acusación)
+                      // 2. Jugador existente (no puede alterar configuración ni saltar fases/rondas salvo intro, cierre de votación, escritura o acusación)
                       || (
                         isExistingPlayer(request.auth.uid)
                         && settingsUnchanged()
-                        && request.resource.data.round == resource.data.round
-                        && request.resource.data.currentPremise == resource.data.currentPremise
                         && (
                           (
-                            request.resource.data.status == resource.data.status
-                            && request.resource.data.phase == resource.data.phase
+                            resource.data.phase == 'intro'
+                            && request.resource.data.phase in ['intro', 'dealing']
                           )
                           || (
-                            resource.data.phase == 'voting'
-                            && request.resource.data.phase in ['verdict', 'gameover']
-                          )
-                          || (
-                            resource.data.phase == 'writing'
-                            && request.resource.data.phase == 'voting'
+                            request.resource.data.round == resource.data.round
+                            && request.resource.data.currentPremise == resource.data.currentPremise
+                            && (
+                              (
+                                request.resource.data.status == resource.data.status
+                                && request.resource.data.phase == resource.data.phase
+                              )
+                              || (
+                                resource.data.phase == 'voting'
+                                && request.resource.data.phase in ['verdict', 'gameover']
+                              )
+                              || (
+                                resource.data.phase == 'writing'
+                                && request.resource.data.phase == 'voting'
+                              )
+                            )
                           )
                         )
                       )

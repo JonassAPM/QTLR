@@ -1940,6 +1940,38 @@ body::after {
   color: var(--text-primary);
 }
 
+.waiting-mode-group {
+  margin-bottom: 0.85rem;
+}
+
+.story-preview-card {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-red);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.story-preview-line {
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.story-preview-line strong {
+  color: var(--text-primary);
+}
+
+.story-preview-full {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  font-style: italic;
+}
+
 .modal-body {
   padding: 1.15rem 1.25rem;
   overflow-y: auto;
