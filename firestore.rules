@@ -49,11 +49,11 @@ service cloud.firestore {
     function validVoteForSelf(uid) {
       return !(uid in request.resource.data.votes)
           || (
-            resource.data.gameMode == 'complete'
+            resource.data.gameMode in ['complete', 'dignity']
             && request.resource.data.votes[uid] in ['yes', 'no']
           )
           || (
-            resource.data.gameMode != 'complete'
+            !(resource.data.gameMode in ['complete', 'dignity'])
             && request.resource.data.votes[uid] != uid
             && request.resource.data.votes[uid] in resource.data.players
           );
@@ -92,7 +92,7 @@ service cloud.firestore {
                     && request.resource.data.totalRounds >= 1
                     && request.resource.data.totalRounds <= 200
                     && request.resource.data.debateDuration in [0, 45, 60, 90]
-                    && request.resource.data.gameMode in ['classic', 'quick', 'complete']
+                    && request.resource.data.gameMode in ['classic', 'quick', 'complete', 'ship', 'dignity', 'bomb']
                     && validVoteForSelf(request.auth.uid)
                     && (
                       // 1. Anfitrión
@@ -119,8 +119,12 @@ service cloud.firestore {
                                 && request.resource.data.phase in ['verdict', 'gameover']
                               )
                               || (
+                                resource.data.phase == 'premise'
+                                && request.resource.data.phase in ['premise', 'debate']
+                              )
+                              || (
                                 resource.data.phase == 'writing'
-                                && request.resource.data.phase == 'voting'
+                                && request.resource.data.phase in ['voting', 'debate']
                               )
                             )
                           )

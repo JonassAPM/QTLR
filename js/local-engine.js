@@ -3,10 +3,19 @@
  * Misma máquina de estados en memoria, sin sala ni código de Firebase.
  */
 
-import { createDefaultDeck, STORY_PROMPTS, STORY_ROLE_IDS } from './default-deck.js';
+import {
+  createDefaultDeck,
+  STORY_PROMPTS,
+  STORY_ROLE_IDS,
+  SHIP_DILEMMAS,
+  SHIP_SECRETS,
+  DIGNITY_QUESTIONS,
+  BOMB_SITUATIONS
+} from './default-deck.js';
 import {
   assignRoundIdentities,
   assignStoryRoles,
+  buildDerangementMap,
   normalizeCompleteRounds,
   shuffleArray
 } from './game-engine.js';
@@ -57,7 +66,7 @@ export const LocalEngine = {
       throw new Error(`Se necesitan al menos ${Security.MIN_CARDS} cartas en el mazo.`);
     }
 
-    const allowedModes = ['classic', 'quick', 'complete'];
+    const allowedModes = ['classic', 'quick', 'complete', 'ship', 'dignity', 'bomb'];
     const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
 
     const maxRounds = Math.max(1, deck.length);
@@ -95,7 +104,7 @@ export const LocalEngine = {
       phase: 'intro',
       round: 0,
       totalRounds: clampedRounds,
-      debateDuration: Number(debateDuration),
+      debateDuration: 60,
       phaseEndsAt: null,
       createdAt: now,
       players,
@@ -193,6 +202,149 @@ export const LocalEngine = {
       return;
     }
 
+    if (this.room.gameMode === 'ship') {
+      let usedDilemmas = [...(this.room.usedShipDilemmas || [])];
+      let availDilemmas = SHIP_DILEMMAS.filter((d) => !usedDilemmas.includes(d));
+      if (availDilemmas.length === 0) {
+        usedDilemmas = [];
+        availDilemmas = SHIP_DILEMMAS;
+      }
+      const chosenDilemma =
+        availDilemmas[Math.floor(Math.random() * availDilemmas.length)];
+      usedDilemmas.push(chosenDilemma);
+
+      let usedSecrets = [...(this.room.usedShipSecrets || [])];
+      let availSecrets = SHIP_SECRETS.filter((s) => !usedSecrets.includes(s));
+      if (availSecrets.length < this.room.playerOrder.length) {
+        usedSecrets = [];
+        availSecrets = [...SHIP_SECRETS];
+      }
+      const shuffledSecrets = shuffleArray(availSecrets);
+      const updatedPlayers = { ...this.room.players };
+      this.room.playerOrder.forEach((pUid, idx) => {
+        const secret = shuffledSecrets[idx];
+        usedSecrets.push(secret);
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: secret
+        };
+      });
+
+      this.room = {
+        ...this.room,
+        status: 'playing',
+        phase: 'dealing',
+        round: (this.room.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2000,
+        players: updatedPlayers,
+        currentPremise: { id: `ship_${Date.now()}`, text: chosenDilemma },
+        usedShipDilemmas: usedDilemmas,
+        usedShipSecrets: usedSecrets,
+        localSecrets: { readerIdx: 0, ready: false },
+        answers: {},
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
+        lastRoundWinner: null,
+        lastRoundSacrificed: null,
+        lastRoundVotes: {},
+        accusation: null
+      };
+      this.emit();
+      return;
+    }
+
+    if (this.room.gameMode === 'dignity') {
+      let usedDignity = [...(this.room.usedDignityQuestions || [])];
+      let availDignity = DIGNITY_QUESTIONS.filter((q) => !usedDignity.includes(q));
+      if (availDignity.length === 0) {
+        usedDignity = [];
+        availDignity = DIGNITY_QUESTIONS;
+      }
+      const chosenQ =
+        availDignity[Math.floor(Math.random() * availDignity.length)];
+      usedDignity.push(chosenQ);
+
+      const updatedPlayers = { ...this.room.players };
+      this.room.playerOrder.forEach((pUid) => {
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: null
+        };
+      });
+
+      this.room = {
+        ...this.room,
+        status: 'playing',
+        phase: 'dealing',
+        round: (this.room.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2000,
+        players: updatedPlayers,
+        currentPremise: { id: `dignity_${Date.now()}`, text: chosenQ },
+        usedDignityQuestions: usedDignity,
+        answers: {},
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
+        lastRoundWinner: null,
+        lastRoundYesUids: [],
+        lastRoundVotes: {},
+        accusation: null
+      };
+      this.emit();
+      return;
+    }
+
+    if (this.room.gameMode === 'bomb') {
+      let usedBomb = [...(this.room.usedBombSituations || [])];
+      let availBomb = BOMB_SITUATIONS.filter((s) => !usedBomb.includes(s));
+      if (availBomb.length === 0) {
+        usedBomb = [];
+        availBomb = BOMB_SITUATIONS;
+      }
+      const chosenSit = availBomb[Math.floor(Math.random() * availBomb.length)];
+      usedBomb.push(chosenSit);
+
+      const updatedPlayers = { ...this.room.players };
+      this.room.playerOrder.forEach((pUid) => {
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: null
+        };
+      });
+
+      this.room = {
+        ...this.room,
+        status: 'playing',
+        phase: 'dealing',
+        round: (this.room.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2000,
+        players: updatedPlayers,
+        currentPremise: { id: `bomb_${Date.now()}`, text: chosenSit },
+        usedBombSituations: usedBomb,
+        bombAssigned: {},
+        answers: {},
+        localWriting: { writerIdx: 0, ready: false },
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
+        lastRoundWinner: null,
+        lastRoundVotes: {},
+        accusation: null
+      };
+      this.emit();
+      return;
+    }
+
     let deck = [...(this.room.deck || [])];
     let unused = deck.filter((c) => !c.used);
     if (unused.length === 0) {
@@ -274,6 +426,11 @@ export const LocalEngine = {
       phaseEndsAt: durationMs ? Date.now() + durationMs : null
     };
 
+    if (nextPhase === 'premise' && this.room.gameMode === 'ship') {
+      patch.localSecrets = { readerIdx: 0, ready: false };
+      patch.phaseEndsAt = null;
+    }
+
     if (nextPhase === 'writing') {
       patch.answers = {};
       patch.localWriting = {
@@ -293,6 +450,37 @@ export const LocalEngine = {
     }
 
     this.room = { ...this.room, ...patch };
+    this.emit();
+  },
+
+  setLocalSecretReady() {
+    if (!this.room || this.room.phase !== 'premise' || this.room.gameMode !== 'ship') return;
+    const ls = this.room.localSecrets || { readerIdx: 0, ready: false };
+    this.room = {
+      ...this.room,
+      localSecrets: { readerIdx: ls.readerIdx, ready: true }
+    };
+    this.emit();
+  },
+
+  advanceLocalSecretReader() {
+    if (!this.room || this.room.phase !== 'premise' || this.room.gameMode !== 'ship') return;
+    const ls = this.room.localSecrets || { readerIdx: 0, ready: false };
+    const nextIdx = ls.readerIdx + 1;
+    if (nextIdx >= this.room.playerOrder.length) {
+      this.room = {
+        ...this.room,
+        phase: 'debate',
+        phaseEndsAt: Date.now() + 30000,
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] }
+      };
+    } else {
+      this.room = {
+        ...this.room,
+        localSecrets: { readerIdx: nextIdx, ready: false }
+      };
+    }
     this.emit();
   },
 
@@ -352,7 +540,7 @@ export const LocalEngine = {
     if (!voterUid) return;
 
     const others =
-      this.room.gameMode === 'complete'
+      this.room.gameMode === 'complete' || this.room.gameMode === 'dignity'
         ? []
         : this.room.playerOrder.filter((uid) => uid !== voterUid);
     this.room = {
@@ -376,7 +564,8 @@ export const LocalEngine = {
     if (!voterUid) throw new Error('Voto no válido.');
 
     const isComplete = this.room.gameMode === 'complete';
-    if (isComplete) {
+    const isDignity = this.room.gameMode === 'dignity';
+    if (isComplete || isDignity) {
       if (voteTarget !== 'yes' && voteTarget !== 'no') {
         throw new Error('Voto no válido.');
       }
@@ -405,7 +594,12 @@ export const LocalEngine = {
     if (Object.keys(votes).length < this.room.playerOrder.length) return;
 
     const isComplete = this.room.gameMode === 'complete';
+    const isDignity = this.room.gameMode === 'dignity';
+    const isShip = this.room.gameMode === 'ship';
     let winnerUid = null;
+    let sacrificedUid = null;
+    let yesUids = [];
+    const updatedPlayers = { ...this.room.players };
 
     if (isComplete) {
       let yesCount = 0;
@@ -415,6 +609,42 @@ export const LocalEngine = {
         else if (val === 'no') noCount += 1;
       });
       winnerUid = yesCount > noCount ? this.room.storyOrder?.[2] || null : null;
+      if (winnerUid && updatedPlayers[winnerUid]) {
+        updatedPlayers[winnerUid] = {
+          ...updatedPlayers[winnerUid],
+          score: (updatedPlayers[winnerUid].score || 0) + 1
+        };
+      }
+    } else if (isDignity) {
+      yesUids = this.room.playerOrder.filter((pUid) => votes[pUid] === 'yes');
+      yesUids.forEach((pUid) => {
+        if (updatedPlayers[pUid]) {
+          updatedPlayers[pUid] = {
+            ...updatedPlayers[pUid],
+            score: (updatedPlayers[pUid].score || 0) + 1
+          };
+        }
+      });
+    } else if (isShip) {
+      const tally = {};
+      Object.values(votes).forEach((votedUid) => {
+        tally[votedUid] = (tally[votedUid] || 0) + 1;
+      });
+      const maxVotes = Math.max(...Object.values(tally));
+      const topCandidates = Object.entries(tally)
+        .filter(([, count]) => count === maxVotes)
+        .map(([uid]) => uid);
+      sacrificedUid = topCandidates.length === 1 ? topCandidates[0] : null;
+      if (sacrificedUid) {
+        this.room.playerOrder.forEach((pUid) => {
+          if (pUid !== sacrificedUid && updatedPlayers[pUid]) {
+            updatedPlayers[pUid] = {
+              ...updatedPlayers[pUid],
+              score: (updatedPlayers[pUid].score || 0) + 1
+            };
+          }
+        });
+      }
     } else {
       const tally = {};
       Object.values(votes).forEach((votedUid) => {
@@ -427,25 +657,26 @@ export const LocalEngine = {
         .map(([uid]) => uid);
 
       winnerUid = topCandidates.length === 1 ? topCandidates[0] : null;
+      if (winnerUid && updatedPlayers[winnerUid]) {
+        updatedPlayers[winnerUid] = {
+          ...updatedPlayers[winnerUid],
+          score: (updatedPlayers[winnerUid].score || 0) + 1
+        };
+      }
     }
 
-    const updatedPlayers = { ...this.room.players };
-    if (winnerUid && updatedPlayers[winnerUid]) {
-      updatedPlayers[winnerUid] = {
-        ...updatedPlayers[winnerUid],
-        score: (updatedPlayers[winnerUid].score || 0) + 1
-      };
-    }
-
-    const maxPossibleRounds = isComplete
-      ? this.room.totalRounds || 3
-      : Math.min(this.room.totalRounds || 10, (this.room.deck || []).length);
+    const maxPossibleRounds =
+      isComplete || isShip || isDignity || this.room.gameMode === 'bomb'
+        ? this.room.totalRounds || (isComplete ? 3 : 10)
+        : Math.min(this.room.totalRounds || 10, (this.room.deck || []).length);
     const reachedEnd = (this.room.round || 1) >= maxPossibleRounds;
 
     this.room = {
       ...this.room,
       players: updatedPlayers,
       lastRoundWinner: winnerUid,
+      lastRoundSacrificed: sacrificedUid,
+      lastRoundYesUids: yesUids,
       lastRoundVotes: votes,
       status: reachedEnd ? 'gameover' : 'playing',
       phase: reachedEnd ? 'gameover' : 'verdict',
@@ -533,6 +764,105 @@ export const LocalEngine = {
           localReady: false,
           candidateOrder: []
         }
+      };
+      this.emit();
+      return;
+    }
+
+    if (this.room.gameMode === 'ship') {
+      let usedDilemmas = [...(this.room.usedShipDilemmas || [])];
+      let availDilemmas = SHIP_DILEMMAS.filter((d) => !usedDilemmas.includes(d));
+      if (availDilemmas.length === 0) {
+        usedDilemmas = [];
+        availDilemmas = SHIP_DILEMMAS;
+      }
+      const chosenDilemma =
+        availDilemmas[Math.floor(Math.random() * availDilemmas.length)];
+      usedDilemmas.push(chosenDilemma);
+
+      let usedSecrets = [...(this.room.usedShipSecrets || [])];
+      let availSecrets = SHIP_SECRETS.filter((s) => !usedSecrets.includes(s));
+      if (availSecrets.length < this.room.playerOrder.length) {
+        usedSecrets = [];
+        availSecrets = [...SHIP_SECRETS];
+      }
+      const shuffledSecrets = shuffleArray(availSecrets);
+      const updatedPlayers = { ...this.room.players };
+      this.room.playerOrder.forEach((pUid, idx) => {
+        const secret = shuffledSecrets[idx];
+        usedSecrets.push(secret);
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: secret
+        };
+      });
+
+      this.room = {
+        ...this.room,
+        status: 'playing',
+        phase: 'dealing',
+        round: (this.room.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2000,
+        players: updatedPlayers,
+        currentPremise: { id: `ship_${Date.now()}`, text: chosenDilemma },
+        usedShipDilemmas: usedDilemmas,
+        usedShipSecrets: usedSecrets,
+        localSecrets: { readerIdx: 0, ready: false },
+        answers: {},
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
+        lastRoundWinner: null,
+        lastRoundSacrificed: null,
+        lastRoundVotes: {},
+        accusation: null
+      };
+      this.emit();
+      return;
+    }
+
+    if (this.room.gameMode === 'dignity') {
+      let usedDignity = [...(this.room.usedDignityQuestions || [])];
+      let availDignity = DIGNITY_QUESTIONS.filter((q) => !usedDignity.includes(q));
+      if (availDignity.length === 0) {
+        usedDignity = [];
+        availDignity = DIGNITY_QUESTIONS;
+      }
+      const chosenQ =
+        availDignity[Math.floor(Math.random() * availDignity.length)];
+      usedDignity.push(chosenQ);
+
+      const updatedPlayers = { ...this.room.players };
+      this.room.playerOrder.forEach((pUid) => {
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: null
+        };
+      });
+
+      this.room = {
+        ...this.room,
+        status: 'playing',
+        phase: 'dealing',
+        round: (this.room.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2000,
+        players: updatedPlayers,
+        currentPremise: { id: `dignity_${Date.now()}`, text: chosenQ },
+        usedDignityQuestions: usedDignity,
+        answers: {},
+        votes: {},
+        localVoting: { voterIdx: 0, ready: false, candidateOrder: [] },
+        lastRoundWinner: null,
+        lastRoundYesUids: [],
+        lastRoundVotes: {},
+        accusation: null
       };
       this.emit();
       return;

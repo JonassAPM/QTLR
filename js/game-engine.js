@@ -20,7 +20,11 @@ import {
   CATEGORY_IDS,
   STANCE_IDS,
   STORY_ROLE_IDS,
-  STORY_PROMPTS
+  STORY_PROMPTS,
+  SHIP_DILEMMAS,
+  SHIP_SECRETS,
+  DIGNITY_QUESTIONS,
+  BOMB_SITUATIONS
 } from './default-deck.js';
 import { Security } from './security.js';
 
@@ -111,6 +115,15 @@ export function assignRoundIdentities(players, playerOrder) {
   });
 
   return { assignedCategories, assignedRoles, assignedStances };
+}
+
+export function buildDerangementMap(order) {
+  const shift = Math.random() < 0.5 ? 1 : 2;
+  const map = {};
+  order.forEach((uid, idx) => {
+    map[uid] = order[(idx + shift) % order.length];
+  });
+  return map;
 }
 
 export function normalizeCompleteRounds(rawRounds, maxRounds = 80) {
@@ -394,10 +407,8 @@ export const GameEngine = {
     const uid = this.getCurrentUid();
     if (!uid) throw new Error('Sesión no autenticada.');
 
-    const allowedDurations = [0, 45, 60, 90];
-    const parsedDuration = Number(debateDuration);
-    const safeDuration = allowedDurations.includes(parsedDuration) ? parsedDuration : 60;
-    const allowedModes = ['classic', 'quick', 'complete'];
+    const safeDuration = 60;
+    const allowedModes = ['classic', 'quick', 'complete', 'ship', 'dignity', 'bomb'];
     const safeMode = allowedModes.includes(gameMode) ? gameMode : 'classic';
 
     const roomRef = doc(db, 'rooms', roomId);
@@ -464,6 +475,139 @@ export const GameEngine = {
         storyOrder,
         storyTurnIdx: 0,
         usedStoryPrompts: usedPrompts,
+        introDismissed: {},
+        answers: {},
+        votes: {},
+        lastRoundWinner: null,
+        lastRoundVotes: {},
+        accusation: null
+      };
+    }
+
+    if (data.gameMode === 'ship') {
+      let usedDilemmas = [...(data.usedShipDilemmas || [])];
+      let availDilemmas = SHIP_DILEMMAS.filter((d) => !usedDilemmas.includes(d));
+      if (availDilemmas.length === 0) {
+        usedDilemmas = [];
+        availDilemmas = SHIP_DILEMMAS;
+      }
+      const chosenDilemma =
+        availDilemmas[Math.floor(Math.random() * availDilemmas.length)];
+      usedDilemmas.push(chosenDilemma);
+
+      let usedSecrets = [...(data.usedShipSecrets || [])];
+      let availSecrets = SHIP_SECRETS.filter((s) => !usedSecrets.includes(s));
+      if (availSecrets.length < playerOrder.length) {
+        usedSecrets = [];
+        availSecrets = [...SHIP_SECRETS];
+      }
+      const shuffledSecrets = shuffleArray(availSecrets);
+      const updatedPlayers = { ...data.players };
+      playerOrder.forEach((pUid, idx) => {
+        const secret = shuffledSecrets[idx];
+        usedSecrets.push(secret);
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: secret
+        };
+      });
+
+      return {
+        status: 'playing',
+        phase: 'dealing',
+        round: (data.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2500,
+        players: updatedPlayers,
+        currentPremise: { id: `ship_${Date.now()}`, text: chosenDilemma },
+        usedShipDilemmas: usedDilemmas,
+        usedShipSecrets: usedSecrets,
+        shipSecretsReady: {},
+        introDismissed: {},
+        answers: {},
+        votes: {},
+        lastRoundWinner: null,
+        lastRoundSacrificed: null,
+        lastRoundVotes: {},
+        accusation: null
+      };
+    }
+
+    if (data.gameMode === 'dignity') {
+      let usedDignity = [...(data.usedDignityQuestions || [])];
+      let availDignity = DIGNITY_QUESTIONS.filter((q) => !usedDignity.includes(q));
+      if (availDignity.length === 0) {
+        usedDignity = [];
+        availDignity = DIGNITY_QUESTIONS;
+      }
+      const chosenQ =
+        availDignity[Math.floor(Math.random() * availDignity.length)];
+      usedDignity.push(chosenQ);
+
+      const updatedPlayers = { ...data.players };
+      playerOrder.forEach((pUid) => {
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: null
+        };
+      });
+
+      return {
+        status: 'playing',
+        phase: 'dealing',
+        round: (data.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2000,
+        players: updatedPlayers,
+        currentPremise: { id: `dignity_${Date.now()}`, text: chosenQ },
+        usedDignityQuestions: usedDignity,
+        introDismissed: {},
+        answers: {},
+        votes: {},
+        lastRoundWinner: null,
+        lastRoundYesUids: [],
+        lastRoundVotes: {},
+        accusation: null
+      };
+    }
+
+    if (data.gameMode === 'bomb') {
+      let usedBomb = [...(data.usedBombSituations || [])];
+      let availBomb = BOMB_SITUATIONS.filter((s) => !usedBomb.includes(s));
+      if (availBomb.length === 0) {
+        usedBomb = [];
+        availBomb = BOMB_SITUATIONS;
+      }
+      const chosenSit = availBomb[Math.floor(Math.random() * availBomb.length)];
+      usedBomb.push(chosenSit);
+
+      const updatedPlayers = { ...data.players };
+      playerOrder.forEach((pUid) => {
+        updatedPlayers[pUid] = {
+          ...updatedPlayers[pUid],
+          roleId: null,
+          categoryId: null,
+          stanceId: null,
+          storyRole: null,
+          shipSecret: null
+        };
+      });
+
+      return {
+        status: 'playing',
+        phase: 'dealing',
+        round: (data.round || 0) + 1,
+        phaseEndsAt: Date.now() + 2000,
+        players: updatedPlayers,
+        currentPremise: { id: `bomb_${Date.now()}`, text: chosenSit },
+        usedBombSituations: usedBomb,
+        bombAssigned: {},
         introDismissed: {},
         answers: {},
         votes: {},
@@ -592,6 +736,32 @@ export const GameEngine = {
     });
   },
 
+  async dismissShipSecret(roomId) {
+    const uid = this.getCurrentUid();
+    if (!uid) throw new Error('Sesión no autenticada.');
+    const roomRef = doc(db, 'rooms', roomId);
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (data.gameMode !== 'ship' || data.phase !== 'premise' || !data.players?.[uid]) return;
+
+      const shipSecretsReady = { ...(data.shipSecretsReady || {}), [uid]: true };
+      const playerOrder = data.playerOrder || [];
+      if (Object.keys(shipSecretsReady).length < playerOrder.length) {
+        tx.update(roomRef, { shipSecretsReady });
+        return;
+      }
+
+      tx.update(roomRef, {
+        shipSecretsReady,
+        phase: 'debate',
+        phaseEndsAt: Date.now() + 30000
+      });
+    });
+  },
+
   async advancePhase(roomId, expectedCurrentPhase, nextPhase, durationMs = null) {
     const uid = this.getCurrentUid();
     const roomRef = doc(db, 'rooms', roomId);
@@ -687,7 +857,9 @@ export const GameEngine = {
       }
 
       const isComplete = data.gameMode === 'complete';
-      if (isComplete) {
+      const isDignity = data.gameMode === 'dignity';
+      const isShip = data.gameMode === 'ship';
+      if (isComplete || isDignity) {
         if (voteTarget !== 'yes' && voteTarget !== 'no') {
           throw new Error('Voto no válido.');
         }
@@ -708,6 +880,10 @@ export const GameEngine = {
       }
 
       let winnerUid = null;
+      let sacrificedUid = null;
+      let yesUids = [];
+      const updatedPlayers = { ...data.players };
+
       if (isComplete) {
         let yesCount = 0;
         let noCount = 0;
@@ -716,6 +892,42 @@ export const GameEngine = {
           else if (val === 'no') noCount += 1;
         });
         winnerUid = yesCount > noCount ? data.storyOrder?.[2] || null : null;
+        if (winnerUid && updatedPlayers[winnerUid]) {
+          updatedPlayers[winnerUid] = {
+            ...updatedPlayers[winnerUid],
+            score: (updatedPlayers[winnerUid].score || 0) + 1
+          };
+        }
+      } else if (isDignity) {
+        yesUids = (data.playerOrder || []).filter((pUid) => votes[pUid] === 'yes');
+        yesUids.forEach((pUid) => {
+          if (updatedPlayers[pUid]) {
+            updatedPlayers[pUid] = {
+              ...updatedPlayers[pUid],
+              score: (updatedPlayers[pUid].score || 0) + 1
+            };
+          }
+        });
+      } else if (isShip) {
+        const tally = {};
+        Object.values(votes).forEach((votedUid) => {
+          tally[votedUid] = (tally[votedUid] || 0) + 1;
+        });
+        const maxVotes = Math.max(...Object.values(tally));
+        const topCandidates = Object.entries(tally)
+          .filter(([, count]) => count === maxVotes)
+          .map(([uid]) => uid);
+        sacrificedUid = topCandidates.length === 1 ? topCandidates[0] : null;
+        if (sacrificedUid) {
+          (data.playerOrder || []).forEach((pUid) => {
+            if (pUid !== sacrificedUid && updatedPlayers[pUid]) {
+              updatedPlayers[pUid] = {
+                ...updatedPlayers[pUid],
+                score: (updatedPlayers[pUid].score || 0) + 1
+              };
+            }
+          });
+        }
       } else {
         const tally = {};
         Object.values(votes).forEach((votedUid) => {
@@ -729,25 +941,26 @@ export const GameEngine = {
 
         // Solo gana 1 candidato si tiene mayoría estricta de votos
         winnerUid = topCandidates.length === 1 ? topCandidates[0] : null;
+        if (winnerUid && updatedPlayers[winnerUid]) {
+          updatedPlayers[winnerUid] = {
+            ...updatedPlayers[winnerUid],
+            score: (updatedPlayers[winnerUid].score || 0) + 1
+          };
+        }
       }
 
-      const updatedPlayers = { ...data.players };
-      if (winnerUid && updatedPlayers[winnerUid]) {
-        updatedPlayers[winnerUid] = {
-          ...updatedPlayers[winnerUid],
-          score: (updatedPlayers[winnerUid].score || 0) + 1
-        };
-      }
-
-      const maxPossibleRounds = isComplete
-        ? data.totalRounds || 3
-        : Math.min(data.totalRounds || 10, (data.deck || []).length);
+      const maxPossibleRounds =
+        isComplete || isShip || isDignity || data.gameMode === 'bomb'
+          ? data.totalRounds || (isComplete ? 3 : 10)
+          : Math.min(data.totalRounds || 10, (data.deck || []).length);
       const reachedEnd = (data.round || 1) >= maxPossibleRounds;
 
       tx.update(roomRef, {
         votes,
         players: updatedPlayers,
         lastRoundWinner: winnerUid,
+        lastRoundSacrificed: sacrificedUid,
+        lastRoundYesUids: yesUids,
         lastRoundVotes: votes,
         status: reachedEnd ? 'gameover' : 'playing',
         phase: reachedEnd ? 'gameover' : 'verdict',
@@ -778,7 +991,8 @@ export const GameEngine = {
           categoryHistory: [],
           stanceHistory: [],
           storyRole: null,
-          storyRoleHistory: []
+          storyRoleHistory: [],
+          shipSecret: null
         };
       });
 
@@ -794,6 +1008,8 @@ export const GameEngine = {
         answers: {},
         votes: {},
         lastRoundWinner: null,
+        lastRoundSacrificed: null,
+        lastRoundYesUids: [],
         lastRoundVotes: {},
         accusation: null,
         lastAccusationResult: null

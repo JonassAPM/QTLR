@@ -224,9 +224,12 @@
             <div class="form-group">
               <label class="form-label" for="select-local-game-mode">Modo de juego</label>
               <select id="select-local-game-mode" class="select-field">
-                <option value="classic" selected>Clásico · Debate con personajes</option>
-                <option value="quick">Escribe tus respuestas</option>
-                <option value="complete">Completar · Mini-historia de 3 partes</option>
+                <option value="classic" data-desc="Debate de 60s con personajes y posturas opuestas." selected>Clásico</option>
+                <option value="quick" data-desc="Responde libremente en 20s y vota la mejor.">Escribe tus respuestas</option>
+                <option value="complete" data-desc="Armen una historia de 3 partes por turnos y vota Sí o No.">Completar</option>
+                <option value="ship" data-desc="Cada uno tiene un secreto, 30s de caos y vota a quién sacrificar.">¿A quién tiras del barco?</option>
+                <option value="dignity" data-desc="Responde Sí o No con tus valores reales; gana el más asqueroso.">Subasta de Dignidad</option>
+                <option value="bomb" data-desc="Inventa un giro en 20s y vota quien dio el peor.">El peor desenlace</option>
               </select>
             </div>
 
@@ -245,7 +248,7 @@
               </div>
             </div>
 
-            <div class="config-grid">
+            <div class="config-grid" style="grid-template-columns: 1fr;">
               <div class="form-group">
                 <label class="form-label" for="select-local-rounds">Cantidad de preguntas</label>
                 <select id="select-local-rounds" class="select-field">
@@ -255,15 +258,6 @@
                   <option value="custom">Personalizado</option>
                 </select>
                 <input id="input-local-custom-rounds" class="input-field hidden" type="number" min="1" max="86" placeholder="Ej. 12">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="select-local-duration">Tiempo de debate</label>
-                <select id="select-local-duration" class="select-field">
-                  <option value="45">45 segundos</option>
-                  <option value="60" selected>60 segundos</option>
-                  <option value="90">90 segundos</option>
-                  <option value="0">Libre · Sin límite</option>
-                </select>
               </div>
             </div>
 
@@ -308,13 +302,16 @@
             <div class="form-group waiting-mode-group">
               <label class="form-label" for="select-game-mode">Modo de juego</label>
               <select id="select-game-mode" class="select-field">
-                <option value="classic" selected>Clásico · Debate con personajes</option>
-                <option value="quick">Escribe tus respuestas</option>
-                <option value="complete">Completar · Mini-historia de 3 partes</option>
+                <option value="classic" data-desc="Debate de 60s con personajes y posturas opuestas." selected>Clásico</option>
+                <option value="quick" data-desc="Responde libremente en 20s y vota la mejor.">Escribe tus respuestas</option>
+                <option value="complete" data-desc="Armen una historia de 3 partes por turnos y vota Sí o No.">Completar</option>
+                <option value="ship" data-desc="Cada uno tiene un secreto, 30s de caos y vota a quién sacrificar.">¿A quién tiras del barco?</option>
+                <option value="dignity" data-desc="Responde Sí o No con tus valores reales; gana el más asqueroso.">Subasta de Dignidad</option>
+                <option value="bomb" data-desc="Inventa un giro en 20s y vota quien dio el peor.">El peor desenlace</option>
               </select>
             </div>
 
-            <div class="config-grid">
+            <div class="config-grid" style="grid-template-columns: 1fr;">
               <div class="form-group">
                 <label class="form-label" for="select-total-rounds">Cantidad de preguntas</label>
                 <select id="select-total-rounds" class="select-field">
@@ -324,15 +321,6 @@
                   <option value="custom">Personalizado</option>
                 </select>
                 <input id="input-custom-rounds" class="input-field hidden" type="number" min="1" max="80" placeholder="Ej. 12">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="select-debate-duration">Tiempo de debate</label>
-                <select id="select-debate-duration" class="select-field">
-                  <option value="45">45 segundos</option>
-                  <option value="60" selected>60 segundos</option>
-                  <option value="90">90 segundos</option>
-                  <option value="0">Libre · Sin límite</option>
-                </select>
               </div>
             </div>
 
@@ -562,29 +550,43 @@
           <li class="rules-step">
             <span class="rules-num">01</span>
             <div class="rules-step-copy">
-              <strong>3 personajes, 3 mundos</strong>
-              <p>En cada ronda los 3 jugadores reciben una <em>clasificación distinta</em> y un <em>rol distinto</em>. Nadie repite.</p>
+              <strong>Clásico (60s de pelea)</strong>
+              <p>3 personajes de <em>clasificación</em> y <em>postura</em> distintas con contexto único por pregunta. 60 segundos de debate puro y voto secreto (+1 pt a la mayoría).</p>
             </div>
           </li>
           <li class="rules-step">
             <span class="rules-num">02</span>
             <div class="rules-step-copy">
-              <strong>El contexto manda</strong>
-              <p>Cada pregunta trae un giro único para tu personaje. Úsalo para improvisar con hipocresía y humor.</p>
+              <strong>Escribe tus respuestas</strong>
+              <p>Sin personajes: 10s para leer la pregunta y 20s para escribir lo que se te ocurra. Votan de forma anónima por la mejor respuesta.</p>
             </div>
           </li>
           <li class="rules-step">
             <span class="rules-num">03</span>
             <div class="rules-step-copy">
-              <strong>Rotación por ronda</strong>
-              <p>Al terminar cada ronda cambian automáticamente tu personaje, tu clasificación y tu postura.</p>
+              <strong>Completar (Múltiplo de 3 rondas)</strong>
+              <p>Arman una mini-historia por turnos (Inicio → Positivo → Desenlace Malo, 20s c/u). Todos votan <strong>Sí o No</strong>; si gana el Sí, +1 pt para el del Desenlace Malo.</p>
             </div>
           </li>
           <li class="rules-step">
             <span class="rules-num">04</span>
             <div class="rules-step-copy">
-              <strong>Voto secreto</strong>
-              <p>Nadie puede votarse a sí mismo. Mayoría suma <strong>+1 punto</strong>; empate triple quema la ronda.</p>
+              <strong>¿A quién tiras del barco?</strong>
+              <p>Cada uno lee su secreto funable en privado. Cuando todos lo saltan, se revelan los 3 secretos y hay <strong>30s de caos</strong> antes de votar a quién sacrificar (+1 pt a los sobrevivientes).</p>
+            </div>
+          </li>
+          <li class="rules-step">
+            <span class="rules-num">05</span>
+            <div class="rules-step-copy">
+              <strong>Subasta de Dignidad</strong>
+              <p>Preguntas cerradas de <strong>Sí o No</strong> para responder con tus valores reales. Cada <strong>Sí</strong> suma +1 pt: gana la persona más asquerosa.</p>
+            </div>
+          </li>
+          <li class="rules-step">
+            <span class="rules-num">06</span>
+            <div class="rules-step-copy">
+              <strong>El peor desenlace</strong>
+              <p>Frente a una situación cotidiana, todos inventan un giro en 20s y luego votan de forma anónima quién dio el peor.</p>
             </div>
           </li>
         </ol>

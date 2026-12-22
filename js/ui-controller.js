@@ -427,7 +427,20 @@ function syncCustomSelect(selectEl) {
         : 'custom-select-option';
     btn.setAttribute('role', 'option');
     btn.setAttribute('aria-selected', opt.value === selectEl.value ? 'true' : 'false');
-    btn.textContent = opt.textContent;
+    if (opt.dataset?.desc) {
+      const textWrap = document.createElement('span');
+      textWrap.className = 'custom-select-option-text';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'custom-select-option-title';
+      titleSpan.textContent = opt.textContent;
+      const descSpan = document.createElement('small');
+      descSpan.className = 'custom-select-option-desc';
+      descSpan.textContent = opt.dataset.desc;
+      textWrap.append(titleSpan, descSpan);
+      btn.appendChild(textWrap);
+    } else {
+      btn.textContent = opt.textContent;
+    }
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       AudioFX.playClick();
@@ -561,14 +574,6 @@ function syncRoundOptionsForMode(selectEl, customInputEl, mode, currentVal = nul
     customInputEl.step = isComplete ? '3' : '1';
     customInputEl.placeholder = 'Ej. 12';
   }
-
-  const durationGroup = selectEl
-    .closest('.config-grid')
-    ?.querySelectorAll('.form-group')?.[1];
-  const configGrid = selectEl.closest('.config-grid');
-  const hideDuration = mode !== 'classic';
-  if (durationGroup) durationGroup.classList.toggle('hidden', hideDuration);
-  if (configGrid) configGrid.style.gridTemplateColumns = hideDuration ? '1fr' : '';
 
   if (currentVal !== null) {
     if (targetPresets.includes(Number(currentVal))) {
@@ -727,16 +732,18 @@ function renderWaitingView(room) {
       : Math.min(room.totalRounds || 10, deckLen);
   dom.inputCustomRounds.max = String(deckLen);
   syncRoundOptionsForMode(dom.selectTotalRounds, dom.inputCustomRounds, gameMode, currentRounds);
-  dom.selectDebateDuration.value = String(room.debateDuration ?? 60);
+  if (dom.selectDebateDuration) {
+    dom.selectDebateDuration.value = '60';
+    dom.selectDebateDuration.disabled = !isHost;
+    syncCustomSelect(dom.selectDebateDuration);
+  }
   dom.chkAllowSpectators.checked = Boolean(room.allowSpectators);
   if (dom.selectGameMode) dom.selectGameMode.value = gameMode;
   dom.selectTotalRounds.disabled = !isHost;
   dom.inputCustomRounds.disabled = !isHost;
-  dom.selectDebateDuration.disabled = !isHost;
   dom.chkAllowSpectators.disabled = !isHost;
   if (dom.selectGameMode) dom.selectGameMode.disabled = !isHost;
   syncCustomSelect(dom.selectTotalRounds);
-  syncCustomSelect(dom.selectDebateDuration);
   if (dom.selectGameMode) syncCustomSelect(dom.selectGameMode);
 
   const readyToStart = order.length === 3 && (room.deck || []).length >= 5;
@@ -763,9 +770,18 @@ function renderGameView(room) {
 
   const isQuickMode = room.gameMode === 'quick';
   const isCompleteMode = room.gameMode === 'complete';
+  const isShipMode = room.gameMode === 'ship';
+  const isDignityMode = room.gameMode === 'dignity';
+  const isBombMode = room.gameMode === 'bomb';
 
   if (dom.localPlayerSwitcher) {
-    const showSwitcher = isLocal && !isCompleteMode && !isQuickMode;
+    const showSwitcher =
+      isLocal &&
+      !isCompleteMode &&
+      !isQuickMode &&
+      !isShipMode &&
+      !isDignityMode &&
+      !isBombMode;
     dom.localPlayerSwitcher.classList.toggle('hidden', !showSwitcher);
     if (showSwitcher) {
       const switchBtns = order.map((uid) => {
@@ -785,17 +801,20 @@ function renderGameView(room) {
       dom.localPlayerSwitcher.replaceChildren(...switchBtns);
     }
   }
-  const totalQ = isCompleteMode
-    ? room.totalRounds || 3
-    : Math.min(room.totalRounds || 10, deck.length || 10);
+  const totalQ =
+    isCompleteMode || isShipMode || isDignityMode || isBombMode
+      ? room.totalRounds || (isCompleteMode ? 3 : 10)
+      : Math.min(room.totalRounds || 10, deck.length || 10);
   dom.hudRoundLabel.textContent = isSpectator
     ? `${isCompleteMode ? 'Ronda' : 'Pregunta'} ${room.round} de ${totalQ} · Votante`
     : `${isCompleteMode ? 'Ronda' : 'Pregunta'} ${room.round} de ${totalQ}`;
   dom.gameDeckRemaining.textContent = String(remainingCards);
   dom.btnOpenDeckGame.classList.toggle('hidden', isSpectator);
 
-  dom.roleCardScene.classList.toggle('hidden', isSpectator || isQuickMode);
-  dom.stageGrid.classList.toggle('spectator-mode', isSpectator || isQuickMode);
+  const hideRoleCard =
+    isSpectator || isQuickMode || isShipMode || isDignityMode || isBombMode;
+  dom.roleCardScene.classList.toggle('hidden', hideRoleCard);
+  dom.stageGrid.classList.toggle('spectator-mode', hideRoleCard);
 
   const phaseLabels = {
     dealing: 'Repartiendo Roles',
@@ -854,7 +873,7 @@ function renderGameView(room) {
     }
     if (dom.myRoleContext) dom.myRoleContext.classList.add('hidden');
     dom.myRoleFocus.textContent = '';
-  } else if (!isQuickMode) {
+  } else if (!isQuickMode && !isShipMode && !isDignityMode && !isBombMode) {
     const myRole = myPlayer?.roleId ? CHARACTERS[myPlayer.roleId] : null;
     const myStanceId = myPlayer?.stanceId || 'favor';
     const myStance = DEBATE_ROLES[myStanceId];
@@ -924,15 +943,31 @@ function renderGameView(room) {
       ? storyRole?.label || '-'
       : isQuickMode
         ? 'Respuesta libre'
-        : room.phase === 'dealing'
-          ? 'Identidad oculta...'
-          : role
-            ? role.title
-            : '-';
+        : isBombMode
+          ? 'El peor desenlace'
+          : isShipMode
+            ? room.phase === 'debate' || room.phase === 'voting' || room.phase === 'verdict'
+              ? p.shipSecret || '-'
+              : 'Secreto oculto...'
+            : isDignityMode
+              ? 'Valores reales'
+              : room.phase === 'dealing'
+                ? 'Identidad oculta...'
+                : role
+                  ? role.title
+                  : '-';
 
     pRoleRow.appendChild(pRole);
 
-    if (!isCompleteMode && !isQuickMode && room.phase !== 'dealing' && stance) {
+    if (
+      !isCompleteMode &&
+      !isQuickMode &&
+      !isShipMode &&
+      !isDignityMode &&
+      !isBombMode &&
+      room.phase !== 'dealing' &&
+      stance
+    ) {
       const pStance = document.createElement('span');
       pStance.className = `stance-badge stance-${stanceId}`;
       pStance.textContent = stance.label;
@@ -954,12 +989,24 @@ function renderGameView(room) {
       ? 'Asignando roles de la historia...'
       : isQuickMode
         ? 'Preparando la pregunta...'
-        : 'Barajando personalidades históricas...';
+        : isBombMode
+          ? 'Preparando situación comprometedora...'
+          : isShipMode
+            ? 'Repartiendo secretos funables...'
+            : isDignityMode
+              ? 'Preparando pregunta incómoda...'
+              : 'Barajando personalidades históricas...';
     dom.phaseInstruction.textContent = isCompleteMode
       ? 'Revisa quién abre, quién suma y quién remata.'
       : isQuickMode
         ? 'Prepárate para escribir tu mejor ocurrencia.'
-        : 'Prepárate para defender lo indefendible.';
+        : isBombMode
+          ? 'Inventa el peor giro o desenlace posible.'
+          : isShipMode
+            ? 'Prepárate para leer tu secreto y traicionar a tus amigos.'
+            : isDignityMode
+              ? 'Responde con tus valores reales: ¿serías capaz o no?'
+              : 'Prepárate para defender lo indefendible.';
     dom.btnGoVoting.classList.add('hidden');
   } else {
     dom.premiseText.textContent = room.currentPremise?.text || '';
@@ -975,7 +1022,7 @@ function renderGameView(room) {
   }
 
   // Manejar transiciones de fase (animaciones + timers + pausa por acusación)
-  const phaseKey = `${room.round}_${room.phase}_${room.storyTurnIdx || 0}_${Boolean(room.accusation?.active)}_${room.phaseEndsAt || 0}`;
+  const phaseKey = `${room.round}_${room.phase}_${room.storyTurnIdx || 0}_${room.localSecrets?.readerIdx || 0}_${Boolean(room.localSecrets?.ready)}_${Boolean(room.accusation?.active)}_${room.phaseEndsAt || 0}`;
   if (state.lastPhaseKey !== phaseKey) {
     state.lastPhaseKey = phaseKey;
     clearTimers();
@@ -1008,7 +1055,13 @@ function onPhaseEntered(room, isHost) {
   if (room.phase === 'dealing') {
     state.lastVotesCount = 0;
     const mode = room.gameMode || 'classic';
-    if (mode === 'complete' || mode === 'quick') {
+    if (
+      mode === 'complete' ||
+      mode === 'quick' ||
+      mode === 'ship' ||
+      mode === 'dignity' ||
+      mode === 'bomb'
+    ) {
       dom.myRoleCard3d.classList.remove('animate-deal-shake');
       dom.myRoleCard3d.classList.add('is-flipped');
       AudioFX.playDeal();
@@ -1027,13 +1080,26 @@ function onPhaseEntered(room, isHost) {
     }
 
     if (isHost) {
-      const premiseDuration = mode === 'quick' ? 10000 : 5000;
-      const dealWait = mode === 'complete' || mode === 'quick' ? 2500 : 4000;
+      const nextPhase = mode === 'dignity' ? 'voting' : 'premise';
+      const premiseDuration =
+        mode === 'quick'
+          ? 10000
+          : mode === 'ship' || mode === 'dignity'
+            ? null
+            : 5000;
+      const dealWait =
+        mode === 'complete' ||
+        mode === 'quick' ||
+        mode === 'ship' ||
+        mode === 'dignity' ||
+        mode === 'bomb'
+          ? 2000
+          : 4000;
       state.hostPhaseTimeout = setTimeout(() => {
         if (room.isLocal) {
-          LocalEngine.advancePhase('dealing', 'premise', premiseDuration);
+          LocalEngine.advancePhase('dealing', nextPhase, premiseDuration);
         } else {
-          GameEngine.advancePhase(room.roomId, 'dealing', 'premise', premiseDuration);
+          GameEngine.advancePhase(room.roomId, 'dealing', nextPhase, premiseDuration);
         }
       }, dealWait);
     }
@@ -1057,9 +1123,13 @@ function onPhaseEntered(room, isHost) {
         ? 'Lee la pregunta (10s)...'
         : mode === 'complete'
           ? 'Lee el contexto de la historia (5s)...'
-          : 'Lee la premisa y asume tu papel.';
+          : mode === 'bomb'
+            ? 'Lee la situación comprometedora (5s)...'
+            : mode === 'ship'
+              ? 'Lee tu secreto en privado y toca Continuar.'
+              : 'Lee la premisa y asume tu papel.';
 
-    if (mode === 'quick' || mode === 'complete') {
+    if (mode === 'quick' || mode === 'complete' || mode === 'bomb') {
       const waitSecs = mode === 'quick' ? 10 : 5;
       if (room.phaseEndsAt) {
         dom.timerContainer.classList.remove('hidden');
@@ -1073,6 +1143,8 @@ function onPhaseEntered(room, isHost) {
           }
         });
       }
+    } else if (mode === 'ship') {
+      // Espera a que los jugadores lean y salten su secreto manualmente
     } else if (isHost) {
       const remaining = room.phaseEndsAt
         ? Math.max(500, room.phaseEndsAt - Date.now())
@@ -1134,14 +1206,21 @@ function onPhaseEntered(room, isHost) {
   }
 
   if (room.phase === 'debate') {
-    dom.phaseInstruction.textContent = '¡Debatan! Ataca las hipocresías de los demás.';
+    const mode = room.gameMode || 'classic';
+    dom.phaseInstruction.textContent =
+      mode === 'bomb'
+        ? '¡Defiendan en voz alta la excusa que les tocó como si fuera suya!'
+        : mode === 'ship'
+          ? '¡30s de caos! Defiéndete, acusa y haz alianzas para sobrevivir.'
+          : '¡Debatan! Ataca las hipocresías de los demás.';
     if (isHost) {
       dom.btnGoVoting.classList.remove('hidden');
     }
 
-    if (room.debateDuration > 0 && room.phaseEndsAt) {
+    const debateSecs = mode === 'ship' ? 30 : room.debateDuration;
+    if (debateSecs > 0 && room.phaseEndsAt) {
       dom.timerContainer.classList.remove('hidden');
-      startCountdownTimer(room.debateDuration, room.phaseEndsAt, () => {
+      startCountdownTimer(debateSecs, room.phaseEndsAt, () => {
         if (isHost) {
           if (room.isLocal) {
             LocalEngine.advancePhase('debate', 'voting', null);
@@ -1214,7 +1293,13 @@ function renderActionPanel(room) {
   const isHost = isLocal ? true : room.hostUid === myUid;
   const isSpectator = isLocal ? false : Boolean(room.spectators?.[myUid]);
 
-  if (room.phase !== 'writing' && room.phase !== 'voting' && room.phase !== 'verdict') {
+  const showShipPremise = room.phase === 'premise' && room.gameMode === 'ship';
+  if (
+    !showShipPremise &&
+    room.phase !== 'writing' &&
+    room.phase !== 'voting' &&
+    room.phase !== 'verdict'
+  ) {
     hideModal(dom.modalAction);
     state.lastWritePanelKey = null;
     state.writePanelInterval && clearInterval(state.writePanelInterval);
@@ -1223,6 +1308,109 @@ function renderActionPanel(room) {
   }
 
   showModal(dom.modalAction);
+
+  if (showShipPremise) {
+    if (isLocal) {
+      const order = room.playerOrder || [];
+      const ls = room.localSecrets || { readerIdx: 0, ready: false };
+      const readerUid = order[ls.readerIdx];
+      const reader = readerUid ? room.players?.[readerUid] : null;
+
+      const title = document.createElement('h3');
+      title.id = 'modal-action-title';
+      title.className = 'modal-title';
+
+      const sub = document.createElement('p');
+      sub.className = 'hero-subtitle';
+
+      if (!ls.ready) {
+        title.textContent = `Secreto de ${reader?.name || 'Jugador'}`;
+        sub.textContent = `Pásale el teléfono a ${reader?.name || 'este jugador'} para que lea su secreto en privado (${ls.readerIdx + 1}/3).`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-primary btn-full';
+        btn.textContent = 'Ver mi secreto';
+        btn.addEventListener('click', () => {
+          AudioFX.playClick();
+          LocalEngine.setLocalSecretReady();
+        });
+        dom.actionPanel.replaceChildren(title, sub, btn);
+        return;
+      }
+
+      title.textContent = `Tu secreto (${reader?.name || 'Jugador'})`;
+      sub.textContent = room.currentPremise?.text || '';
+
+      const secretCard = document.createElement('div');
+      secretCard.className = 'story-preview-card';
+      const secretP = document.createElement('p');
+      secretP.className = 'story-preview-full';
+      secretP.textContent = reader?.shipSecret || '-';
+      secretCard.appendChild(secretP);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary btn-full';
+      btn.textContent =
+        ls.readerIdx + 1 >= order.length ? 'Revelar todos (30s de caos)' : 'Continuar';
+      btn.addEventListener('click', () => {
+        AudioFX.playClick();
+        LocalEngine.advanceLocalSecretReader();
+      });
+
+      dom.actionPanel.replaceChildren(title, sub, secretCard, btn);
+      return;
+    }
+
+    const mySecret = room.players?.[myUid]?.shipSecret;
+    const readyMap = room.shipSecretsReady || {};
+    const readyCount = Object.keys(readyMap).length;
+    const totalPlayers = (room.playerOrder || []).length;
+    const iAmReady = Boolean(readyMap[myUid]);
+
+    const title = document.createElement('h3');
+    title.id = 'modal-action-title';
+    title.className = 'modal-title';
+    title.textContent = isSpectator
+      ? `Los jugadores leen sus secretos (${readyCount}/${totalPlayers})...`
+      : 'Tu secreto en esta ronda';
+
+    const sub = document.createElement('p');
+    sub.className = 'hero-subtitle';
+    sub.textContent = room.currentPremise?.text || '';
+
+    const nodes = [title, sub];
+    if (!isSpectator && mySecret) {
+      const secretCard = document.createElement('div');
+      secretCard.className = 'story-preview-card';
+      const secretP = document.createElement('p');
+      secretP.className = 'story-preview-full';
+      secretP.textContent = mySecret;
+      secretCard.appendChild(secretP);
+      nodes.push(secretCard);
+
+      const readyBtn = document.createElement('button');
+      readyBtn.type = 'button';
+      readyBtn.className = 'btn btn-primary btn-full';
+      readyBtn.disabled = iAmReady;
+      readyBtn.textContent = iAmReady
+        ? `Listo · Esperando a los demás (${readyCount}/${totalPlayers})`
+        : `Continuar (${readyCount}/${totalPlayers})`;
+      readyBtn.addEventListener('click', async () => {
+        readyBtn.disabled = true;
+        try {
+          AudioFX.playClick();
+          await GameEngine.dismissShipSecret(room.roomId);
+        } catch (err) {
+          readyBtn.disabled = false;
+          showToast(err.message, 'error');
+        }
+      });
+      nodes.push(readyBtn);
+    }
+    dom.actionPanel.replaceChildren(...nodes);
+    return;
+  }
 
   if (room.phase === 'writing') {
     const mode = room.gameMode || 'classic';
@@ -1573,7 +1761,52 @@ function renderActionPanel(room) {
     const candidates = (lv.candidateOrder || []).filter((uid) => uid !== voterUid);
     const isWriteVote = room.gameMode === 'quick';
     const isCompleteVote = room.gameMode === 'complete';
+    const isShipVote = room.gameMode === 'ship';
+    const isDignityVote = room.gameMode === 'dignity';
+    const isBombVote = room.gameMode === 'bomb';
     const localVoteNodes = [title, subtitle, progressTrack];
+
+    if (isDignityVote) {
+      title.textContent = `${voter?.name || 'Jugador'}: ¿Serías capaz?`;
+      subtitle.textContent = 'Responde con tus valores reales (solo Sí o No):';
+
+      const qCard = document.createElement('div');
+      qCard.className = 'story-preview-card';
+      const qP = document.createElement('p');
+      qP.className = 'story-preview-full';
+      qP.textContent = room.currentPremise?.text || '';
+      qCard.appendChild(qP);
+      localVoteNodes.push(qCard);
+
+      [
+        { value: 'yes', label: 'Sí, lo haría', hint: '+1 punto (más asqueroso)' },
+        { value: 'no', label: 'No, ni loco', hint: '0 puntos' }
+      ].forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'vote-candidate-btn';
+        const strong = document.createElement('strong');
+        strong.textContent = opt.label;
+        const hint = document.createElement('span');
+        hint.className = 'form-label';
+        hint.textContent = opt.hint;
+        btn.append(strong, hint);
+        btn.addEventListener('click', () => {
+          try {
+            AudioFX.playVote();
+            LocalEngine.castVote(opt.value);
+          } catch (err) {
+            AudioFX.playError();
+            showToast(err.message, 'error');
+          }
+        });
+        grid.appendChild(btn);
+      });
+
+      localVoteNodes.push(grid);
+      dom.actionPanel.replaceChildren(...localVoteNodes);
+      return;
+    }
 
     if (isCompleteVote) {
       const closerUid = room.storyOrder?.[2];
@@ -1625,6 +1858,11 @@ function renderActionPanel(room) {
 
     if (isWriteVote) {
       subtitle.textContent = 'Elige la mejor respuesta (anónimo, orden aleatorio):';
+    } else if (isBombVote) {
+      subtitle.textContent = '¿Quién dio el peor desenlace? (anónimo, orden aleatorio):';
+    } else if (isShipVote) {
+      title.textContent = `${voter?.name || 'Jugador'}: ¿A quién dejas morir?`;
+      subtitle.textContent = room.currentPremise?.text || 'Elige a quién tirar del barco:';
     }
     candidates.forEach((targetUid) => {
       const targetPlayer = room.players[targetUid];
@@ -1636,13 +1874,13 @@ function renderActionPanel(room) {
       btn.type = 'button';
       btn.className = 'vote-candidate-btn';
 
-      if (isWriteVote) {
+      if (isWriteVote || isBombVote) {
         const quoteEl = document.createElement('strong');
         quoteEl.className = 'write-answer-quote';
         quoteEl.textContent = `"${room.answers?.[targetUid] || '(Sin respuesta)'}"`;
         const hintEl = document.createElement('span');
         hintEl.className = 'form-label';
-        hintEl.textContent = 'Elegir esta respuesta';
+        hintEl.textContent = isBombVote ? 'Elegir este desenlace' : 'Elegir esta respuesta';
         btn.append(quoteEl, hintEl);
       } else {
         const nameEl = document.createElement('strong');
@@ -1650,13 +1888,15 @@ function renderActionPanel(room) {
 
         const roleEl = document.createElement('span');
         roleEl.className = 'form-label';
-        roleEl.textContent = isCompleteVote
-          ? `${sRole?.label || ''} · "${room.answers?.[targetUid] || '...'}"`
-          : role
-            ? stance
-              ? `${role.title} · ${stance.label}`
-              : role.title
-            : '';
+        roleEl.textContent = isShipVote
+          ? targetPlayer?.shipSecret || ''
+          : isCompleteVote
+            ? `${sRole?.label || ''} · "${room.answers?.[targetUid] || '...'}"`
+            : role
+              ? stance
+                ? `${role.title} · ${stance.label}`
+                : role.title
+              : '';
 
         btn.append(nameEl, roleEl);
       }
@@ -1712,7 +1952,70 @@ function renderActionPanel(room) {
 
     const isWriteVote = room.gameMode === 'quick';
     const isCompleteVote = room.gameMode === 'complete';
+    const isShipVote = room.gameMode === 'ship';
+    const isDignityVote = room.gameMode === 'dignity';
+    const isBombVote = room.gameMode === 'bomb';
     const mpVoteNodes = [title, subtitle, progressTrack];
+
+    if (isDignityVote) {
+      if (!myVote) {
+        title.textContent = 'Subasta de Dignidad · ¿Serías capaz?';
+        subtitle.textContent = `Responde con tus valores reales · ${votesCount}/${expectedVotes} listos`;
+      }
+
+      const qCard = document.createElement('div');
+      qCard.className = 'story-preview-card';
+      const qP = document.createElement('p');
+      qP.className = 'story-preview-full';
+      qP.textContent = room.currentPremise?.text || '';
+      qCard.appendChild(qP);
+      mpVoteNodes.push(qCard);
+
+      [
+        { value: 'yes', label: 'Sí, lo haría', hint: '+1 punto (más asqueroso)' },
+        { value: 'no', label: 'No, ni loco', hint: '0 puntos' }
+      ].forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className =
+          myVote === opt.value
+            ? 'vote-candidate-btn selected'
+            : 'vote-candidate-btn';
+        btn.disabled = Boolean(myVote);
+
+        const strong = document.createElement('strong');
+        strong.textContent = opt.label;
+        const hint = document.createElement('span');
+        hint.className = 'form-label';
+        hint.textContent = opt.hint;
+        btn.append(strong, hint);
+
+        if (myVote === opt.value) {
+          const stamp = document.createElement('span');
+          stamp.className = 'vote-stamp-badge vote-stamp';
+          stamp.textContent = 'VOTO REGISTRADO';
+          btn.appendChild(stamp);
+        }
+
+        btn.addEventListener('click', async () => {
+          try {
+            AudioFX.playVote();
+            dom.actionPanel.classList.remove('modal-voted-flash');
+            void dom.actionPanel.offsetWidth;
+            dom.actionPanel.classList.add('modal-voted-flash');
+            await GameEngine.castVote(room.roomId, opt.value);
+          } catch (err) {
+            AudioFX.playError();
+            showToast(err.message, 'error');
+          }
+        });
+        grid.appendChild(btn);
+      });
+
+      mpVoteNodes.push(grid);
+      dom.actionPanel.replaceChildren(...mpVoteNodes);
+      return;
+    }
 
     if (isCompleteVote) {
       const closerUid = room.storyOrder?.[2];
@@ -1783,19 +2086,26 @@ function renderActionPanel(room) {
     if (isWriteVote && !myVote) {
       title.textContent = '¿Cuál fue la mejor respuesta?';
       subtitle.textContent = `${votesCount}/${expectedVotes} votos listos · Respuestas anónimas`;
+    } else if (isBombVote && !myVote) {
+      title.textContent = '¿Quién dio el peor desenlace?';
+      subtitle.textContent = `${votesCount}/${expectedVotes} votos listos · Respuestas anónimas`;
+    } else if (isShipVote && !myVote) {
+      title.textContent = '¿A quién tiras del barco?';
+      subtitle.textContent = `${votesCount}/${expectedVotes} votos listos · ${room.currentPremise?.text || ''}`;
     }
 
     const baseCandidates = isSpectator
       ? room.playerOrder || []
       : (room.playerOrder || []).filter((uid) => uid !== myUid);
 
-    const candidates = isWriteVote
-      ? [...baseCandidates].sort((a, b) => {
-          const ha = `${room.round}_${myUid}_${a}`;
-          const hb = `${room.round}_${myUid}_${b}`;
-          return ha.localeCompare(hb);
-        })
-      : baseCandidates;
+    const candidates =
+      isWriteVote || isBombVote
+        ? [...baseCandidates].sort((a, b) => {
+            const ha = `${room.round}_${myUid}_${a}`;
+            const hb = `${room.round}_${myUid}_${b}`;
+            return ha.localeCompare(hb);
+          })
+        : baseCandidates;
 
     candidates.forEach((targetUid) => {
       const targetPlayer = room.players[targetUid];
@@ -1811,13 +2121,13 @@ function renderActionPanel(room) {
           : 'vote-candidate-btn';
       btn.disabled = Boolean(myVote);
 
-      if (isWriteVote) {
+      if (isWriteVote || isBombVote) {
         const quoteEl = document.createElement('strong');
         quoteEl.className = 'write-answer-quote';
         quoteEl.textContent = `"${room.answers?.[targetUid] || '(Sin respuesta)'}"`;
         const hintEl = document.createElement('span');
         hintEl.className = 'form-label';
-        hintEl.textContent = 'Respuesta anónima';
+        hintEl.textContent = isBombVote ? 'Desenlace anónimo' : 'Respuesta anónima';
         btn.append(quoteEl, hintEl);
       } else {
         const nameEl = document.createElement('strong');
@@ -1825,13 +2135,15 @@ function renderActionPanel(room) {
 
         const roleEl = document.createElement('span');
         roleEl.className = 'form-label';
-        roleEl.textContent = isCompleteVote
-          ? `${sRole?.label || ''} · "${room.answers?.[targetUid] || '...'}"`
-          : role
-            ? stance
-              ? `${role.title} · ${stance.label}`
-              : role.title
-            : '';
+        roleEl.textContent = isShipVote
+          ? targetPlayer?.shipSecret || ''
+          : isCompleteVote
+            ? `${sRole?.label || ''} · "${room.answers?.[targetUid] || '...'}"`
+            : role
+              ? stance
+                ? `${role.title} · ${stance.label}`
+                : role.title
+              : '';
 
         btn.append(nameEl, roleEl);
       }
@@ -1867,7 +2179,12 @@ function renderActionPanel(room) {
   // Fase verdict: muestra quién se quedó el punto y solo los pts totales (sin votos ni quién votó por quién)
   const winnerUid = room.lastRoundWinner;
   const winner = winnerUid ? room.players[winnerUid] : null;
+  const sacrificedUid = room.lastRoundSacrificed;
+  const sacrificed = sacrificedUid ? room.players[sacrificedUid] : null;
+  const yesUids = room.lastRoundYesUids || [];
   const isCompleteVerdict = room.gameMode === 'complete';
+  const isShipVerdict = room.gameMode === 'ship';
+  const isDignityVerdict = room.gameMode === 'dignity';
 
   const title = document.createElement('h3');
   title.id = 'modal-action-title';
@@ -1876,9 +2193,17 @@ function renderActionPanel(room) {
     ? winner
       ? `¡Historia aprobada! ${winner.name} suma +1`
       : 'Historia rechazada · Nadie suma punto'
-    : winner
-      ? `${winner.name} se queda el punto (+1)`
-      : 'Empate: nadie se queda el punto';
+    : isShipVerdict
+      ? sacrificed
+        ? `${sacrificed.name} fue tirado del barco`
+        : 'Empate: nadie fue tirado del barco'
+      : isDignityVerdict
+        ? yesUids.length > 0
+          ? `${yesUids.map((u) => room.players?.[u]?.name || '').join(', ')} dijo SÍ (+1)`
+          : 'Nadie se atrevió a decir Sí'
+        : winner
+          ? `${winner.name} se queda el punto (+1)`
+          : 'Empate: nadie se queda el punto';
 
   const list = document.createElement('div');
   list.className = 'verdict-votes-list';
@@ -1894,8 +2219,19 @@ function renderActionPanel(room) {
     row.style.animationDelay = `${idx * 0.2}s`;
 
     const left = document.createElement('span');
-    left.textContent =
-      p.uid === winnerUid ? `${p.name} · +1 punto` : p.name;
+    left.textContent = isShipVerdict
+      ? sacrificedUid
+        ? p.uid === sacrificedUid
+          ? `${p.name} · Expulsado`
+          : `${p.name} · Sobrevive (+1)`
+        : p.name
+      : isDignityVerdict
+        ? yesUids.includes(p.uid)
+          ? `${p.name} · Dijo SÍ (+1)`
+          : `${p.name} · Dijo NO`
+        : p.uid === winnerUid
+          ? `${p.name} · +1 punto`
+          : p.name;
 
     const right = document.createElement('strong');
     right.textContent = `${p.score || 0} pts`;
@@ -1955,6 +2291,18 @@ function renderModeIntroOverlay(room) {
     complete: {
       title: 'Modo Completar',
       desc: 'Sin personajes: cada ronda arman una mini-historia en orden (Inicio → Positivo → Desenlace Malo) con 20s por turno. Al final votan Sí o No si la historia estuvo buena; si gana el Sí, el punto es para el del Desenlace Malo.'
+    },
+    ship: {
+      title: '¿A quién tiras del barco?',
+      desc: 'Cada uno lee su secreto funable en privado. Cuando todos lo saltan, se revelan los 3 secretos y tienen 30 segundos de caos para pelear, acusar y hacer alianzas antes de votar a quién sacrificar.'
+    },
+    dignity: {
+      title: 'Subasta de Dignidad',
+      desc: 'Responde con tus valores reales si serías capaz o no de hacer cosas humillantes (solo Sí o No). Quien acumule más "Sí" al final gana por ser la persona más asquerosa.'
+    },
+    bomb: {
+      title: 'El peor desenlace',
+      desc: 'Frente a una situación cotidiana, inventa un giro en 20s y vota de forma anónima quién dio el peor desenlace.'
     }
   };
 
@@ -2162,7 +2510,11 @@ function renderGameOverView(room) {
   dom.gameoverHeading.textContent =
     topWinners.length > 1
       ? `Empate · ${topWinners.map((p) => p.name).join(' y ')}`
-      : sortedPlayers[0]?.name || 'Ganador';
+      : room.gameMode === 'dignity'
+        ? `${sortedPlayers[0]?.name || 'Ganador'} · ¡La persona más asquerosa!`
+        : room.gameMode === 'ship'
+          ? `${sortedPlayers[0]?.name || 'Ganador'} · ¡Sobreviviente del barco!`
+          : sortedPlayers[0]?.name || 'Ganador';
 
   const rows = sortedPlayers.map((p, idx) => {
     const row = document.createElement('div');
@@ -2591,7 +2943,7 @@ function bindEvents() {
     GameEngine.updateSettings(
       state.roomId,
       rounds,
-      dom.selectDebateDuration.value,
+      60,
       dom.chkAllowSpectators.checked,
       mode
     );
@@ -2607,7 +2959,7 @@ function bindEvents() {
     syncSettings();
   });
   dom.inputCustomRounds.addEventListener('change', syncSettings);
-  dom.selectDebateDuration.addEventListener('change', syncSettings);
+  dom.selectDebateDuration?.addEventListener('change', syncSettings);
   dom.chkAllowSpectators.addEventListener('change', syncSettings);
   dom.selectGameMode?.addEventListener('change', syncSettings);
 
@@ -2782,7 +3134,7 @@ function bindEvents() {
           dom.inputLocalP3.value
         ],
         rounds,
-        dom.selectLocalDuration.value,
+        60,
         dom.selectLocalGameMode?.value || 'classic'
       );
     } catch (err) {
